@@ -117,7 +117,7 @@ async function seed() {
       name: 'LKPD Eksplorasi Kelompok & Tabel Pengamatan',
       description: 'Lembar kerja kolaboratif untuk pembelajaran berbasis penyelidikan dengan rubrik refleksi diri.',
       educationLevelCode: 'smp',
-      defaultValues: { lkpdType: 'eksplorasi', workMode: 'kelompok', includeObservationTable: true },
+      defaultValues: { lkpdType: 'observasi', workMode: 'kelompok', includeObservationTable: true, includeAnswerSpaces: true },
       structurePreset: ['Petunjuk Belajar', 'Alat & Bahan', 'Aktivitas', 'Tabel Pengamatan', 'Analisis'],
       usageCount: 94,
       tags: ['LKPD', 'Kelompok', 'Eksplorasi'],

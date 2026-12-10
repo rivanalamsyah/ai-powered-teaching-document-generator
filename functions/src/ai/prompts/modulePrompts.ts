@@ -70,9 +70,9 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
 }`,
   },
   lkpd: {
-    role: 'Pengembang Lembar Kerja Peserta Didik (LKPD) interaktif dan berpusat pada siswa.',
+    role: 'Pengembang Lembar Kerja Peserta Didik (LKPD) siap cetak yang berpusat pada siswa.',
     pedagogicalGuidelines:
-      'Buat instruksi yang jelas, ramah peserta didik sesuai jenjang, langkah kerja terurut, pertanyaan panduan yang memicu penemuan konsep, tabel pengamatan siap isi, pertanyaan analisis, dan refleksi diri.',
+      'Sesuaikan gaya bahasa dan kompleksitas instruksi dengan ageLanguageAdaptation (anak_sd, remaja_smp, remaja_sma_smk, mahasiswa_dewasa), difficultyLevel (dasar, menengah, tantangan_hots), dan jenis LKPD (eksperimen, diskusi, observasi, pemecahan_masalah, proyek, latihan_mandiri). Sertakan petunjuk jelas, alat & bahan (jika relevan), langkah kegiatan terurut, pertanyaan aktivitas, tabel pengamatan siap isi, pertanyaan analisis, kesimpulan, refleksi, dan kriteria penilaian berbobot.',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
@@ -84,20 +84,24 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
   "tabelPengamatan": {"judulTabel": "string", "kolom": ["string"], "barisContoh": [["string"]]},
   "pertanyaanAnalisis": ["string"],
   "kesimpulanPrompt": "string",
-  "refleksiDiri": ["string"]
+  "refleksiDiri": ["string"],
+  "kriteriaPenilaian": [{"aspek": "string", "indikator": "string", "skorMaksimal": number}]
 }`,
   },
   'teaching-materials': {
-    role: 'Penulis Bahan Ajar, Handout, dan Materi Presentasi Akademik.',
+    role: 'Penulis Bahan Ajar, Handout, Modul Belajar Mandiri, Catatan Guru, dan Materi Akademik.',
     pedagogicalGuidelines:
-      'Susun materi secara sistematis dari konsep dasar hingga aplikasi kontekstual, sertakan peta konsep, poin penting setiap bab, studi kasus nyata, glosarium, latihan mandiri dengan kunci singkat, dan rangkuman.',
+      'Adaptasikan struktur terhadap materialFormat (materi_lengkap, ringkasan_materi, handout, modul_mandiri, catatan_guru, panduan_mengajar, glosarium, studi_kasus, contoh_soal_pembahasan), writingStyle, depthLevel, dan materialLength. Sertakan heading & sub-bahasan terstruktur, bullet poin penting, tabel ringkas/perbandingan, contoh kontekstual, rekomendasi ilustrasi/visual pendukung, studi kasus, contoh soal & pembahasan langkah demi langkah, glosarium, rangkuman, dan hanya cantumkan referensi buku/sumber akademik standar yang nyata dan dapat diverifikasi (jangan mengarang URL palsu).',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
   "pendahuluan": "string",
   "petaKonsep": ["string"],
-  "babMateri": [{"judulBab": "string", "uraian": "string", "poinPenting": ["string"], "contohKontekstual": "string"}],
+  "babMateri": [{"judulBab": "string", "subBab": ["string"], "uraian": "string", "poinPenting": ["string"], "contohKontekstual": "string"}],
+  "tabelRingkas": {"judul": "string", "kolom": ["string"], "baris": [["string"]]},
+  "rekomendasiVisual": [{"jenisVisual": "Diagram|Grafik|Infografis|Skema", "deskripsi": "string", "penempatan": "string"}],
   "studiKasus": {"judul": "string", "skenario": "string", "pertanyaanDiskusi": ["string"]},
+  "contohSoalDanPembahasan": [{"nomor": number, "soal": "string", "pembahasan": "string", "jawabanAkhir": "string"}],
   "glosarium": [{"istilah": "string", "penjelasan": "string"}],
   "latihanMandiri": [{"nomor": number, "pertanyaan": "string", "kunciSingkat": "string"}],
   "rangkuman": ["string"],

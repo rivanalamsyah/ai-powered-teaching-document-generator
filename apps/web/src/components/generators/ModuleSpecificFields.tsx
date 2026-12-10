@@ -60,16 +60,24 @@ export function getDefaultModuleFields(moduleId: GeneratorModuleId): Record<stri
       };
     case 'lkpd':
       return {
-        lkpdType: 'eksplorasi',
+        tujuanPembelajaranInput: '',
+        lkpdType: 'observasi',
+        difficultyLevel: 'menengah',
+        ageLanguageAdaptation: 'remaja_sma_smk',
         workMode: 'kelompok',
         activityCount: 3,
         includeObservationTable: true,
+        includeAnswerSpaces: true,
       };
     case 'teaching-materials':
       return {
-        materialFormat: 'handout',
+        tujuanPembelajaranInput: '',
+        materialFormat: 'materi_lengkap',
         depthLevel: 'menengah',
+        writingStyle: 'komunikatif_ramah',
+        materialLength: 'sedang',
         sectionCount: 4,
+        additionalReferencesText: '',
         includeCaseStudy: true,
         includePracticeExercises: true,
       };
@@ -299,56 +307,111 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
     case 'lkpd':
       return (
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Tujuan Pembelajaran / Tujuan Kegiatan</Label>
+            <Textarea placeholder="Contoh: Peserta didik mampu mengamati faktor yang memengaruhi laju reaksi dan menyimpulkannya..." value={String(values.tujuanPembelajaranInput ?? '')} onChange={(e) => onChange('tujuanPembelajaranInput', e.target.value)} />
+          </div>
           <div className="space-y-1.5">
-            <Label>Jenis LKPD</Label>
-            <Select value={String(values.lkpdType ?? 'eksplorasi')} onChange={(e) => onChange('lkpdType', e.target.value)}>
-              <option value="eksplorasi">Eksplorasi Konsep</option>
+            <Label>Jenis LKPD / Aktivitas</Label>
+            <Select value={String(values.lkpdType ?? 'observasi')} onChange={(e) => onChange('lkpdType', e.target.value)}>
               <option value="eksperimen">Eksperimen / Praktikum</option>
-              <option value="latihan_terbimbing">Latihan Terbimbing</option>
+              <option value="diskusi">Diskusi Kelompok</option>
+              <option value="observasi">Observasi / Pengamatan</option>
+              <option value="pemecahan_masalah">Pemecahan Masalah (Problem Solving)</option>
               <option value="proyek">Berbasis Proyek (PjBL)</option>
+              <option value="latihan_mandiri">Latihan Mandiri</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Tingkat Kesulitan</Label>
+            <Select value={String(values.difficultyLevel ?? 'menengah')} onChange={(e) => onChange('difficultyLevel', e.target.value)}>
+              <option value="dasar">Dasar (Terbimbing)</option>
+              <option value="menengah">Menengah (Standar)</option>
+              <option value="tantangan_hots">Tantangan / HOTS</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Penyesuaian Bahasa Usia Siswa</Label>
+            <Select value={String(values.ageLanguageAdaptation ?? 'remaja_sma_smk')} onChange={(e) => onChange('ageLanguageAdaptation', e.target.value)}>
+              <option value="anak_sd">Anak SD (Sederhana, Ramah, Konkret)</option>
+              <option value="remaja_smp">Remaja SMP (Komunikatif & Eksploratif)</option>
+              <option value="remaja_sma_smk">Remaja SMA/SMK (Analitis & Semi-Formal)</option>
+              <option value="mahasiswa_dewasa">Mahasiswa / Dewasa (Akademis)</option>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label>Mode Pengerjaan</Label>
             <Select value={String(values.workMode ?? 'kelompok')} onChange={(e) => onChange('workMode', e.target.value)}>
               <option value="individu">Individu</option>
-              <option value="berpasangan">Berpasangan (Think-Pair-Share)</option>
-              <option value="kelompok">Kelompok Kecil</option>
+              <option value="berpasangan">Berpasangan</option>
+              <option value="kelompok">Kelompok</option>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label>Jumlah Aktivitas Utama</Label>
             <Input type="number" min={1} max={6} value={Number(values.activityCount ?? 3)} onChange={(e) => onChange('activityCount', Number(e.target.value))} />
           </div>
-          <label className="flex items-center gap-2 text-sm cursor-pointer self-end pb-2">
-            <input type="checkbox" checked={Boolean(values.includeObservationTable)} onChange={(e) => onChange('includeObservationTable', e.target.checked)} />
-            Sertakan Tabel Pengamatan / Pencatatan Data
-          </label>
+          <div className="space-y-2 self-end">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={Boolean(values.includeObservationTable)} onChange={(e) => onChange('includeObservationTable', e.target.checked)} />
+              Sertakan Tabel Pengamatan Siap Isi
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={Boolean(values.includeAnswerSpaces)} onChange={(e) => onChange('includeAnswerSpaces', e.target.checked)} />
+              Sertakan Ruang Jawaban Siap Cetak
+            </label>
+          </div>
         </div>
       );
 
     case 'teaching-materials':
       return (
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Tujuan Pembelajaran</Label>
+            <Textarea placeholder="Contoh: Peserta didik memahami konsep dinamika ekosistem dan mampu menganalisis studi kasus perubahan iklim..." value={String(values.tujuanPembelajaranInput ?? '')} onChange={(e) => onChange('tujuanPembelajaranInput', e.target.value)} />
+          </div>
           <div className="space-y-1.5">
-            <Label>Format Bahan Ajar</Label>
-            <Select value={String(values.materialFormat ?? 'handout')} onChange={(e) => onChange('materialFormat', e.target.value)}>
-              <option value="handout">Handout Siap Cetak</option>
-              <option value="modul_bacaan">Modul Bacaan Mendalam</option>
-              <option value="ringkasan_materi">Ringkasan Materi / Cheat Sheet</option>
-              <option value="slide_presentasi">Struktur Slide Presentasi (PPTX)</option>
+            <Label>Jenis Bahan Ajar</Label>
+            <Select value={String(values.materialFormat ?? 'materi_lengkap')} onChange={(e) => onChange('materialFormat', e.target.value)}>
+              <option value="materi_lengkap">1. Materi Pembelajaran Lengkap</option>
+              <option value="ringkasan_materi">2. Ringkasan Materi</option>
+              <option value="handout">3. Handout Siap Cetak</option>
+              <option value="modul_mandiri">4. Modul Belajar Mandiri</option>
+              <option value="catatan_guru">5. Catatan Guru</option>
+              <option value="panduan_mengajar">6. Panduan Mengajar</option>
+              <option value="glosarium">7. Glosarium Istilah</option>
+              <option value="studi_kasus">8. Studi Kasus Mendalam</option>
+              <option value="contoh_soal_pembahasan">9. Contoh Soal & Pembahasan</option>
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Tingkat Kedalaman</Label>
+            <Label>Tingkat Kedalaman Materi</Label>
             <Select value={String(values.depthLevel ?? 'menengah')} onChange={(e) => onChange('depthLevel', e.target.value)}>
               <option value="pengantar">Pengantar / Dasar</option>
               <option value="menengah">Menengah / Standar</option>
-              <option value="mendalam">Mendalam / Akademis</option>
+              <option value="mendalam">Mendalam / Lanjut</option>
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Jumlah Bab / Sub-Materi</Label>
+            <Label>Gaya Bahasa</Label>
+            <Select value={String(values.writingStyle ?? 'komunikatif_ramah')} onChange={(e) => onChange('writingStyle', e.target.value)}>
+              <option value="komunikatif_ramah">Komunikatif & Mudah Dipahami</option>
+              <option value="akademis_formal">Akademis & Formal</option>
+              <option value="praktis_aplikatif">Praktis & Aplikatif</option>
+              <option value="naratif_menarik">Naratif & Kontekstual</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Panjang Materi</Label>
+            <Select value={String(values.materialLength ?? 'sedang')} onChange={(e) => onChange('materialLength', e.target.value)}>
+              <option value="ringkas">Ringkas (1–2 halaman)</option>
+              <option value="sedang">Sedang (3–5 halaman)</option>
+              <option value="komprehensif">Komprehensif (6+ halaman)</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Jumlah Bab / Bagian</Label>
             <Input type="number" min={2} max={8} value={Number(values.sectionCount ?? 4)} onChange={(e) => onChange('sectionCount', Number(e.target.value))} />
           </div>
           <div className="space-y-2 self-end">
@@ -358,8 +421,12 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
             </label>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input type="checkbox" checked={Boolean(values.includePracticeExercises)} onChange={(e) => onChange('includePracticeExercises', e.target.checked)} />
-              Sertakan Latihan Mandiri & Kunci
+              Sertakan Contoh Soal & Latihan Mandiri
             </label>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Referensi Tambahan (Opsional)</Label>
+            <Input placeholder="Contoh: Buku Paket Kemendikbud 2024, Campbell Biology Ed. 12..." value={String(values.additionalReferencesText ?? '')} onChange={(e) => onChange('additionalReferencesText', e.target.value)} />
           </div>
         </div>
       );

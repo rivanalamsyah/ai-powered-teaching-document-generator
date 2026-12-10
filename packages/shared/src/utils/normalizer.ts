@@ -266,39 +266,90 @@ function mapRpp(data: RppOutput): DocumentSection[] {
 
 function mapLkpd(data: LkpdOutput): DocumentSection[] {
   const sections: DocumentSection[] = [
-    { id: 'petunjuk', heading: 'Petunjuk Belajar', level: 2, numberedList: data.petunjukBelajar },
-    { id: 'tujuan', heading: 'Tujuan Pembelajaran', level: 2, bullets: data.tujuanPembelajaran },
+    {
+      id: 'kolom-identitas-siswa',
+      heading: 'Identitas Peserta Didik / Kelompok',
+      level: 2,
+      table: {
+        headers: ['Nama Peserta Didik / Anggota Kelompok', 'Kelas / Absen', 'Tanggal Pengerjaan'],
+        rows: [
+          ['1. ...........................................\n2. ...........................................\n3. ...........................................', '....................', '..... / ..... / 202...'],
+        ],
+      },
+    },
+    { id: 'tujuan', heading: 'A. Tujuan Kegiatan', level: 2, bullets: data.tujuanPembelajaran },
+    { id: 'petunjuk', heading: 'B. Petunjuk Pengerjaan', level: 2, numberedList: data.petunjukBelajar },
     {
       id: 'info',
-      heading: 'Informasi Pendukung',
+      heading: 'C. Informasi / Materi Pendukung',
       level: 2,
       callout: { title: 'Ringkasan Konsep', content: data.informasiPendukung, tone: 'info' },
     },
-    { id: 'alat', heading: 'Alat dan Bahan', level: 2, bullets: data.alatDanBahan },
   ];
+  if (data.alatDanBahan.length > 0) {
+    sections.push({ id: 'alat', heading: 'D. Alat dan Bahan', level: 2, bullets: data.alatDanBahan });
+  }
   data.aktivitas.forEach((a, idx) => {
     sections.push({
       id: `aktivitas-${idx + 1}`,
-      heading: `Aktivitas ${idx + 1}: ${a.judulAktivitas}`,
+      heading: `E.${idx + 1} Aktivitas ${idx + 1}: ${a.judulAktivitas}`,
       level: 2,
       paragraphs: [a.instruksi],
-      numberedList: [...a.langkahKerja, ...a.pertanyaanPanduan.map((q) => `Pertanyaan: ${q}`)],
+      numberedList: [
+        ...a.langkahKerja,
+        ...a.pertanyaanPanduan.map((q) => `Pertanyaan: ${q}\n   Jawaban: ________________________________________________________________`),
+      ],
     });
   });
   if (data.tabelPengamatan) {
     sections.push({
       id: 'tabel-pengamatan',
-      heading: data.tabelPengamatan.judulTabel,
+      heading: `F. ${data.tabelPengamatan.judulTabel}`,
       level: 2,
       table: {
         headers: data.tabelPengamatan.kolom,
-        rows: data.tabelPengamatan.barisContoh,
+        rows: [
+          ...data.tabelPengamatan.barisContoh,
+          data.tabelPengamatan.kolom.map(() => '....................'),
+          data.tabelPengamatan.kolom.map(() => '....................'),
+        ],
       },
     });
   }
-  sections.push({ id: 'analisis', heading: 'Pertanyaan Analisis', level: 2, numberedList: data.pertanyaanAnalisis });
-  sections.push({ id: 'kesimpulan', heading: 'Kesimpulan', level: 2, paragraphs: [data.kesimpulanPrompt] });
-  sections.push({ id: 'refleksi', heading: 'Refleksi Peserta Didik', level: 2, bullets: data.refleksiDiri });
+  sections.push({
+    id: 'analisis',
+    heading: 'G. Pertanyaan Analisis & Ruang Jawaban',
+    level: 2,
+    numberedList: data.pertanyaanAnalisis.map(
+      (q) => `${q}\n   Jawaban:\n   ________________________________________________________________________\n   ________________________________________________________________________`,
+    ),
+  });
+  sections.push({
+    id: 'kesimpulan',
+    heading: 'H. Kesimpulan',
+    level: 2,
+    paragraphs: [
+      data.kesimpulanPrompt,
+      'Kesimpulan Kelompok/Individu:\n________________________________________________________________________\n________________________________________________________________________',
+    ],
+  });
+  sections.push({
+    id: 'refleksi',
+    heading: 'I. Refleksi Peserta Didik',
+    level: 2,
+    bullets: data.refleksiDiri.map((r) => `${r} -> ......................................................`),
+  });
+  if (data.kriteriaPenilaian && data.kriteriaPenilaian.length > 0) {
+    sections.push({
+      id: 'kriteria-penilaian',
+      heading: 'J. Kriteria Penilaian LKPD',
+      level: 2,
+      table: {
+        headers: ['Aspek Penilaian', 'Indikator Ketercapaian', 'Skor Maksimal'],
+        rows: data.kriteriaPenilaian.map((k) => [k.aspek, k.indikator, String(k.skorMaksimal)]),
+      },
+    });
+  }
   return sections;
 }
 
@@ -312,11 +363,36 @@ function mapTeachingMaterials(data: TeachingMaterialsOutput): DocumentSection[] 
       id: `bab-${idx + 1}`,
       heading: `${idx + 1}. ${bab.judulBab}`,
       level: 2,
-      paragraphs: [bab.uraian],
+      paragraphs: [
+        ...(bab.subBab && bab.subBab.length > 0 ? [`Sub-bahasan: ${bab.subBab.join(' • ')}`] : []),
+        bab.uraian,
+      ],
       bullets: bab.poinPenting,
       callout: { title: 'Contoh Kontekstual', content: bab.contohKontekstual, tone: 'tip' },
     });
   });
+  if (data.tabelRingkas && data.tabelRingkas.kolom.length > 0) {
+    sections.push({
+      id: 'tabel-ringkas',
+      heading: data.tabelRingkas.judul,
+      level: 2,
+      table: {
+        headers: data.tabelRingkas.kolom,
+        rows: data.tabelRingkas.baris,
+      },
+    });
+  }
+  if (data.rekomendasiVisual && data.rekomendasiVisual.length > 0) {
+    sections.push({
+      id: 'rekomendasi-visual',
+      heading: 'Rekomendasi Ilustrasi & Visual Pendukung',
+      level: 2,
+      table: {
+        headers: ['Jenis Visual', 'Deskripsi Ilustrasi / Diagram', 'Penempatan'],
+        rows: data.rekomendasiVisual.map((v) => [v.jenisVisual, v.deskripsi, v.penempatan]),
+      },
+    });
+  }
   if (data.studiKasus) {
     sections.push({
       id: 'studi-kasus',
@@ -324,6 +400,22 @@ function mapTeachingMaterials(data: TeachingMaterialsOutput): DocumentSection[] 
       level: 2,
       paragraphs: [data.studiKasus.skenario],
       numberedList: data.studiKasus.pertanyaanDiskusi,
+    });
+  }
+  if (data.contohSoalDanPembahasan && data.contohSoalDanPembahasan.length > 0) {
+    sections.push({
+      id: 'contoh-soal',
+      heading: 'Contoh Soal & Pembahasan',
+      level: 2,
+      table: {
+        headers: ['No', 'Soal', 'Pembahasan Langkah demi Langkah', 'Jawaban Akhir'],
+        rows: data.contohSoalDanPembahasan.map((c) => [
+          String(c.nomor),
+          c.soal,
+          c.pembahasan,
+          c.jawabanAkhir,
+        ]),
+      },
     });
   }
   if (data.glosarium.length > 0) {

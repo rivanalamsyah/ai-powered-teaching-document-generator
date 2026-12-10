@@ -28,6 +28,7 @@ import {
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { documentService } from '@/services/documentService';
+import { downloadBase64File } from '@/services/backendClient';
 import { SmartDocumentEditor } from '@/components/editor/SmartDocumentEditor';
 import { RubricInteractiveEditor } from '@/components/editor/RubricInteractiveEditor';
 import { Button } from '@/components/ui/button';
@@ -166,7 +167,11 @@ export function DocumentEditorPage() {
       const res = await documentService.exportDocument(docData.id, format, exportMode);
       toast.success(`File ${res.fileName} berhasil dibuat!`);
       queryClient.invalidateQueries({ queryKey: ['document', documentId] });
-      window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
+      if (res.base64Data) {
+        downloadBase64File(res.base64Data, res.mimeType || 'application/octet-stream', res.fileName);
+      } else if (res.downloadUrl) {
+        window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Gagal mengekspor ke ${format.toUpperCase()}.`);
     } finally {

@@ -1,0 +1,30 @@
+{
+  "name": "@edudoc/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EduDoc AI Spark-Compatible Backend API Server (Deployable on Render/Koyeb/Fly/Railway Free Tier)",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@edudoc/shared": "*",
+    "@google/genai": "^0.10.0",
+    "docx": "^9.2.0",
+    "exceljs": "^4.4.0",
+    "firebase-admin": "^13.1.0",
+    "mammoth": "^1.9.0",
+    "pdf-parse": "^1.1.1",
+    "pdfmake": "^0.2.18",
+    "pptxgenjs": "^3.12.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

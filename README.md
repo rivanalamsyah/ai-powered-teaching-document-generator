@@ -94,6 +94,7 @@ firebase deploy
 ---
 
 ## Dokumentasi Teknis Lengkap
+- [Firebase-Spark-Guide.md](docs/Firebase-Spark-Guide.md) — **Panduan Kompatibilitas Firebase Spark Plan (100% Gratis, Zero Billing)**
 - [Architecture.md](docs/Architecture.md) — Arsitektur monorepo & alur data
 - [Database.md](docs/Database.md) — Skema 22 collection Firestore & indexing
 - [API.md](docs/API.md) — Referensi Cloud Functions v2 (User & Admin)

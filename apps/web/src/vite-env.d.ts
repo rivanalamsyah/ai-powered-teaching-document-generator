@@ -11,6 +11,9 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_CHECK_SITE_KEY?: string;
   readonly VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN?: string;
   readonly VITE_USE_FIREBASE_EMULATORS?: string;
+  readonly VITE_BACKEND_MODE?: string;
+  readonly VITE_API_BASE_URL?: string;
+  readonly VITE_ENABLE_FIREBASE_STORAGE?: string;
 }
 
 interface ImportMeta {

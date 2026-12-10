@@ -17,10 +17,10 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import type { EducatorType, UserProfile, UserRecord, UserSettings } from '@edudoc/shared';
-import { auth, db, functions, storage } from '@/config/firebase';
+import { auth, db, storage } from '@/config/firebase';
+import { callBackend, compressImageToDataUrl, IS_FIREBASE_STORAGE_ENABLED } from '@/services/backendClient';
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -226,15 +226,21 @@ export const authService = {
       throw new Error('Ukuran foto profil maksimal 5 MB.');
     }
 
-    const ext = file.name.split('.').pop() || 'jpg';
-    const storagePath = `users/${uid}/avatar/profile_${Date.now()}.${ext}`;
-    const storageRef = ref(storage, storagePath);
-    await uploadBytes(storageRef, file, { contentType: file.type });
-    const photoURL = await getDownloadURL(storageRef);
-
-    if (auth.currentUser) {
-      await updateProfile(auth.currentUser, { photoURL });
+    let photoURL: string;
+    if (IS_FIREBASE_STORAGE_ENABLED) {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const storagePath = `users/${uid}/avatar/profile_${Date.now()}.${ext}`;
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, file, { contentType: file.type });
+      photoURL = await getDownloadURL(storageRef);
+      if (auth.currentUser) {
+        await updateProfile(auth.currentUser, { photoURL });
+      }
+    } else {
+      // Spark Plan compatible avatar: compressed 256x256 JPEG stored directly in Firestore users/{uid}
+      photoURL = await compressImageToDataUrl(file, 256);
     }
+
     await setDoc(
       doc(db, 'users', uid),
       { photoURL, updatedAt: new Date().toISOString() },
@@ -265,11 +271,10 @@ export const authService = {
     }
 
     try {
-      const fn = httpsCallable<{ confirmationText: string }, { deleted: boolean }>(
-        functions,
+      await callBackend<{ confirmationText: string }, { deleted: boolean }>(
         'deleteUserAccount',
+        { confirmationText },
       );
-      await fn({ confirmationText });
     } catch {
       // Fallback cleanup if Cloud Functions are not deployed yet
       await Promise.allSettled([

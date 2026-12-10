@@ -10,9 +10,9 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import type { QuestionBankItem, RegenerateSingleQuestionInput } from '@edudoc/shared';
-import { db, functions } from '@/config/firebase';
+import { db } from '@/config/firebase';
+import { callBackend } from '@/services/backendClient';
 
 export type QuestionBankCreateInput = Omit<
   QuestionBankItem,
@@ -68,20 +68,6 @@ export const questionBankService = {
     indicator: string;
     score: number;
   }> {
-    const fn = httpsCallable<
-      RegenerateSingleQuestionInput,
-      {
-        stimulus: string;
-        questionText: string;
-        options: string[];
-        answerKey: string;
-        explanation: string;
-        competency: string;
-        indicator: string;
-        score: number;
-      }
-    >(functions, 'regenerateSingleQuestion');
-    const result = await fn(input);
-    return result.data;
+    return callBackend('regenerateSingleQuestion', input);
   },
 };

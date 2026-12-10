@@ -1,4 +1,3 @@
-import { httpsCallable } from 'firebase/functions';
 import type {
   AdminAuditLog,
   AIConfiguration,
@@ -14,7 +13,7 @@ import type {
   UserRecord,
   UserRole,
 } from '@edudoc/shared';
-import { functions } from '@/config/firebase';
+import { callBackend } from '@/services/backendClient';
 
 export interface AdminAnalyticsResponse {
   overview: {
@@ -47,13 +46,11 @@ export interface AdminConfigsResponse {
 
 export const adminService = {
   async getAnalytics(): Promise<AdminAnalyticsResponse> {
-    const fn = httpsCallable<void, AdminAnalyticsResponse>(functions, 'adminGetAnalytics');
-    return (await fn()).data;
+    return callBackend<void, AdminAnalyticsResponse>('adminGetAnalytics');
   },
 
   async getConfigs(): Promise<AdminConfigsResponse> {
-    const fn = httpsCallable<void, AdminConfigsResponse>(functions, 'adminGetConfigs');
-    return (await fn()).data;
+    return callBackend<void, AdminConfigsResponse>('adminGetConfigs');
   },
 
   async updateUser(payload: {
@@ -63,8 +60,7 @@ export const adminService = {
     plan?: UserPlan;
     reason?: string;
   }) {
-    const fn = httpsCallable<typeof payload, { updated: boolean }>(functions, 'adminUpdateUser');
-    return (await fn(payload)).data;
+    return callBackend<typeof payload, { updated: boolean }>('adminUpdateUser', payload);
   },
 
   async saveAIConfig(payload: {
@@ -76,8 +72,7 @@ export const adminService = {
     topP: number;
     isActive: boolean;
   }) {
-    const fn = httpsCallable<typeof payload, { saved: boolean }>(functions, 'adminSaveAIConfiguration');
-    return (await fn(payload)).data;
+    return callBackend<typeof payload, { saved: boolean }>('adminSaveAIConfiguration', payload);
   },
 
   async savePromptTemplate(payload: {
@@ -86,8 +81,7 @@ export const adminService = {
     pedagogicalGuidelines: string;
     isActive: boolean;
   }) {
-    const fn = httpsCallable<typeof payload, { saved: boolean; version: number }>(functions, 'adminSavePrompt');
-    return (await fn(payload)).data;
+    return callBackend<typeof payload, { saved: boolean; version: number }>('adminSavePrompt', payload);
   },
 
   async saveSystemSettings(payload: {
@@ -98,7 +92,6 @@ export const adminService = {
     proMonthlyGenerations: number;
     institutionMonthlyGenerations: number;
   }) {
-    const fn = httpsCallable<typeof payload, { saved: boolean }>(functions, 'adminSaveSettings');
-    return (await fn(payload)).data;
+    return callBackend<typeof payload, { saved: boolean }>('adminSaveSettings', payload);
   },
 };

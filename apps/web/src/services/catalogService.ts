@@ -12,7 +12,6 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import type {
   AssistantChatInput,
@@ -25,7 +24,8 @@ import type {
   UploadedReference,
   UsageStatistics,
 } from '@edudoc/shared';
-import { db, functions, storage } from '@/config/firebase';
+import { db, storage } from '@/config/firebase';
+import { callBackend, fileToBase64, IS_FIREBASE_STORAGE_ENABLED } from '@/services/backendClient';
 
 function currentMonthKey(): string {
   const now = new Date();
@@ -191,6 +191,20 @@ export const catalogService = {
             ? 'application/pdf'
             : 'text/plain');
 
+    // Spark Plan mode (no Firebase Storage required): send directly to Spark API for text extraction & Firestore save
+    if (!IS_FIREBASE_STORAGE_ENABLED) {
+      const base64Data = await fileToBase64(file);
+      return callBackend<
+        { fileName: string; mimeType: string; category: string; base64Data: string },
+        { referenceId: string }
+      >('processReferenceUpload', {
+        fileName: file.name,
+        mimeType: resolvedMime,
+        category,
+        base64Data,
+      });
+    }
+
     const now = new Date().toISOString();
     const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     const storagePath = `users/${ownerId}/references/${safeName}`;
@@ -217,11 +231,10 @@ export const catalogService = {
       contentType: resolvedMime,
     });
 
-    const processFn = httpsCallable<{ referenceId: string }, { referenceId: string; status: string }>(
-      functions,
+    await callBackend<{ referenceId: string }, { referenceId: string; status: string }>(
       'processReferenceDocument',
+      { referenceId: refDoc.id },
     );
-    await processFn({ referenceId: refDoc.id });
     return { referenceId: refDoc.id };
   },
 
@@ -247,11 +260,9 @@ export const catalogService = {
   },
 
   async chatWithAssistant(input: AssistantChatInput): Promise<{ reply: string; suggestedActions: string[] }> {
-    const fn = httpsCallable<AssistantChatInput, { reply: string; suggestedActions: string[] }>(
-      functions,
+    return callBackend<AssistantChatInput, { reply: string; suggestedActions: string[] }>(
       'chatTeachingAssistant',
+      input,
     );
-    const result = await fn(input);
-    return result.data;
   },
 };

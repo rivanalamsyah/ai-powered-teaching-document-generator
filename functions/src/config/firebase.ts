@@ -13,4 +13,4 @@ export const adminStorage = getStorage();
 export const adminAuth = getAuth();
 
 export const FUNCTION_REGION = 'asia-southeast2';
-export const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
+export const GEMINI_API_KEY: { value: () => string; name: string } = defineSecret('GEMINI_API_KEY');

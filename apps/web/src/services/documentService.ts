@@ -14,7 +14,6 @@ import {
   type DocumentSnapshot,
   type QueryConstraint,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref } from 'firebase/storage';
 import {
   MODULE_MAP,
@@ -32,7 +31,8 @@ import {
   type RegenerateSectionInput,
   type TeachingDocument,
 } from '@edudoc/shared';
-import { db, functions, storage } from '@/config/firebase';
+import { db, storage } from '@/config/firebase';
+import { callBackend } from '@/services/backendClient';
 
 export type DocumentSortOption =
   | 'updatedAt_desc'
@@ -81,6 +81,8 @@ export interface ExportDocumentResponse {
   fileName: string;
   downloadUrl: string;
   sizeBytes: number;
+  mimeType?: string;
+  base64Data?: string;
 }
 
 export interface RefineTextResponse {
@@ -303,9 +305,7 @@ export const documentService = {
   },
 
   async generateDocument(request: GenerateDocumentRequest): Promise<GenerateDocumentResponse> {
-    const fn = httpsCallable<GenerateDocumentRequest, GenerateDocumentResponse>(functions, 'generateDocument');
-    const result = await fn(request);
-    return result.data;
+    return callBackend<GenerateDocumentRequest, GenerateDocumentResponse>('generateDocument', request);
   },
 
   async exportDocument(
@@ -313,29 +313,23 @@ export const documentService = {
     format: ExportFormat,
     exportMode: ExportMode = 'default',
   ): Promise<ExportDocumentResponse> {
-    const fn = httpsCallable<
+    return callBackend<
       { documentId: string; format: ExportFormat; exportMode: ExportMode },
       ExportDocumentResponse
-    >(functions, 'exportDocument');
-    const result = await fn({ documentId, format, exportMode });
-    return result.data;
+    >('exportDocument', { documentId, format, exportMode });
   },
 
   async refineText(input: AITextRefineInput): Promise<RefineTextResponse> {
-    const fn = httpsCallable<AITextRefineInput, RefineTextResponse>(functions, 'refineDocumentText');
-    const result = await fn(input);
-    return result.data;
+    return callBackend<AITextRefineInput, RefineTextResponse>('refineDocumentText', input);
   },
 
   async regenerateSection(
     input: RegenerateSectionInput,
   ): Promise<{ htmlContent: string; currentVersion: number; section: DocumentSection }> {
-    const fn = httpsCallable<
+    return callBackend<
       RegenerateSectionInput,
       { htmlContent: string; currentVersion: number; section: DocumentSection }
-    >(functions, 'regenerateDocumentSection');
-    const result = await fn(input);
-    return result.data;
+    >('regenerateDocumentSection', input);
   },
 
   async getStorageFileUrl(storagePath: string): Promise<string> {

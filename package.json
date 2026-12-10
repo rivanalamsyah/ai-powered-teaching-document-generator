@@ -6,18 +6,22 @@
   "workspaces": [
     "packages/shared",
     "apps/web",
+    "apps/api",
     "functions"
   ],
   "scripts": {
     "dev": "npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
     "dev:functions": "npm run build:watch --workspace=functions",
     "build:shared": "npm run build --workspace=packages/shared",
     "build:web": "npm run build --workspace=apps/web",
+    "build:api": "npm run build --workspace=apps/api",
     "build:functions": "npm run build --workspace=functions",
-    "build": "npm run build:shared && npm run build:web && npm run build:functions",
-    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=functions",
+    "build": "npm run build:shared && npm run build:functions && npm run build:api && npm run build:web",
+    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=functions",
     "test": "npm run test --workspace=packages/shared && npm run test --workspace=apps/web && npm run test --workspace=functions",
     "emulators": "firebase emulators:start",
+    "deploy:spark": "npm run build:shared && npm run build:web && firebase deploy --only hosting,firestore",
     "seed": "npm run seed --workspace=functions"
   },
   "engines": {

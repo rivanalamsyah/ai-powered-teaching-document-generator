@@ -32,7 +32,7 @@ export async function requireAuthenticatedUser(request: CallableRequest<unknown>
     return {
       uid,
       email: request.auth.token.email ?? '',
-      role: 'teacher',
+      role: 'user',
       plan: 'free',
     };
   }
@@ -45,9 +45,17 @@ export async function requireAuthenticatedUser(request: CallableRequest<unknown>
   return {
     uid,
     email: userData.email ?? request.auth.token.email ?? '',
-    role: userData.role ?? 'teacher',
+    role: userData.role === 'admin' ? 'admin' : 'user',
     plan: userData.plan ?? 'free',
   };
+}
+
+export async function requireAdminUser(request: CallableRequest<unknown>): Promise<AuthenticatedContext> {
+  const ctx = await requireAuthenticatedUser(request);
+  if (ctx.role !== 'admin') {
+    throw new HttpsError('permission-denied', 'Akses ditolak. Hanya administrator yang diizinkan.');
+  }
+  return ctx;
 }
 
 export async function enforceRateLimitAndQuota(ctx: AuthenticatedContext): Promise<void> {

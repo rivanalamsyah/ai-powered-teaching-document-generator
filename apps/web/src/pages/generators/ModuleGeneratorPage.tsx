@@ -223,7 +223,18 @@ export function ModuleGeneratorPage() {
               <Input value={identity.academicYear} onChange={(e) => setIdentity({ ...identity, academicYear: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label>Alokasi Waktu</Label>
+              <Label>Semester</Label>
+              <Select
+                value={identity.semester}
+                onChange={(e) => setIdentity({ ...identity, semester: e.target.value as 'Ganjil' | 'Genap' | 'Tahunan' })}
+              >
+                <option value="Ganjil">Semester Ganjil</option>
+                <option value="Genap">Semester Genap</option>
+                <option value="Tahunan">Tahunan (Ganjil & Genap)</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Alokasi Waktu / Durasi</Label>
               <Input placeholder="2 x 45 menit" value={identity.timeAllocation} onChange={(e) => setIdentity({ ...identity, timeAllocation: e.target.value })} />
             </div>
           </CardContent>

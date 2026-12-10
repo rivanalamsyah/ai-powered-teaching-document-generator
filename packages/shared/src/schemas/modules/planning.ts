@@ -36,17 +36,29 @@ export const lessonPlannerOutputSchema = z.object({
 });
 export type LessonPlannerOutput = z.infer<typeof lessonPlannerOutputSchema>;
 
-// 2. AI Modul Ajar Generator (Kurikulum Merdeka)
+// 2. AI Modul Ajar Generator (Kurikulum Merdeka & Configurable School Templates)
+export const MODUL_AJAR_TEMPLATES = [
+  'standar_kemendikbud',
+  'ringkas_praktis',
+  'lengkap_berdiferensiasi',
+  'smk_tefa',
+  'kustom_sekolah',
+] as const;
+
 export const modulAjarInputSchema = educationIdentityInputSchema.extend({
+  templateFormat: z.enum(MODUL_AJAR_TEMPLATES).default('standar_kemendikbud'),
   fase: z.string().trim().min(1).max(40).default('Fase E'),
-  elemenCP: z.string().trim().min(2, 'Elemen CP wajib diisi').max(300),
+  elemenCP: z.string().trim().min(2, 'Capaian Pembelajaran / Elemen CP wajib diisi').max(1000),
+  tujuanPembelajaranInput: z.string().trim().max(1000).optional().default(''),
   profilPelajarPancasila: z
     .array(z.string())
     .min(1)
     .default(['Bernalar Kritis', 'Gotong Royong', 'Kreatif']),
+  metodePembelajaran: z.string().trim().max(250).default('Diskusi kelompok, tanya jawab, presentasi'),
   modelPembelajaran: z.string().trim().min(2).max(120).default('Discovery Learning'),
   jumlahPertemuan: z.coerce.number().int().min(1).max(6).default(2),
-  targetPesertaDidik: z.string().trim().max(200).default('Peserta didik reguler/tipikal'),
+  targetPesertaDidik: z.string().trim().max(400).default('Peserta didik reguler/tipikal dengan gaya belajar beragam'),
+  kebutuhanKhusus: z.string().trim().max(600).optional().default(''),
 });
 export type ModulAjarInput = z.infer<typeof modulAjarInputSchema>;
 
@@ -61,6 +73,8 @@ export const modulAjarOutputSchema = z.object({
     }),
   ),
   saranaPrasarana: z.array(z.string()),
+  targetPesertaDidik: z.string().optional(),
+  modelPembelajaran: z.string().optional(),
   capaianPembelajaran: z.string(),
   tujuanPembelajaran: z.array(z.string()),
   pemahamanBermakna: z.array(z.string()),
@@ -88,16 +102,33 @@ export const modulAjarOutputSchema = z.object({
     guru: z.array(z.string()),
     pesertaDidik: z.array(z.string()),
   }),
+  lampiran: z
+    .object({
+      lembarKerjaRingkas: z.string().optional(),
+      bahanBacaanRingkas: z.string().optional(),
+    })
+    .optional(),
   glosarium: z.array(z.object({ istilah: z.string(), definisi: z.string() })),
   daftarPustaka: z.array(z.string()),
 });
 export type ModulAjarOutput = z.infer<typeof modulAjarOutputSchema>;
 
-// 3. AI RPP Generator
+// 3. AI RPP Generator (Dedicated RPP Templates & Evaluation Instruments)
+export const RPP_TEMPLATES = [
+  'rpp_1_lembar',
+  'rpp_lengkap_k13',
+  'rpp_merdeka_adaptif',
+  'rpp_praktikum_smk',
+  'rps_pertemuan_pt',
+] as const;
+
 export const rppInputSchema = educationIdentityInputSchema.extend({
-  kompetensiDasar: z.string().trim().min(3, 'Kompetensi Dasar wajib diisi').max(400),
+  templateRpp: z.enum(RPP_TEMPLATES).default('rpp_lengkap_k13'),
+  kompetensiDasar: z.string().trim().min(3, 'Kompetensi Dasar / Capaian wajib diisi').max(600),
+  tujuanPembelajaranInput: z.string().trim().max(800).optional().default(''),
   pendekatanPembelajaran: z.string().trim().max(120).default('Saintifik (5M)'),
-  metodePembelajaran: z.string().trim().max(200).default('Diskusi kelompok, tanya jawab, penugasan'),
+  metodePembelajaran: z.string().trim().max(250).default('Diskusi kelompok, tanya jawab, penugasan'),
+  mediaPembelajaran: z.string().trim().max(300).default('Slide presentasi, papan tulis, LKPD, video kontekstual'),
   jumlahPertemuan: z.coerce.number().int().min(1).max(6).default(1),
 });
 export type RppInput = z.infer<typeof rppInputSchema>;
@@ -133,5 +164,21 @@ export const rppOutputSchema = z.object({
     pengetahuan: z.string(),
     keterampilan: z.string(),
   }),
+  instrumenPenilaian: z
+    .array(
+      z.object({
+        aspek: z.string(),
+        teknik: z.string(),
+        bentukInstrumen: z.string(),
+        contohButirAtauRubrik: z.string(),
+      }),
+    )
+    .optional(),
+  refleksi: z
+    .object({
+      guru: z.array(z.string()),
+      pesertaDidik: z.array(z.string()),
+    })
+    .optional(),
 });
 export type RppOutput = z.infer<typeof rppOutputSchema>;

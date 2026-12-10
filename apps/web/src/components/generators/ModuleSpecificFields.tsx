@@ -37,18 +37,25 @@ export function getDefaultModuleFields(moduleId: GeneratorModuleId): Record<stri
       };
     case 'modul-ajar':
       return {
+        templateFormat: 'standar_kemendikbud',
         fase: 'Fase E',
         elemenCP: '',
+        tujuanPembelajaranInput: '',
         profilPelajarPancasila: ['Bernalar Kritis', 'Gotong Royong', 'Kreatif'],
+        metodePembelajaran: 'Diskusi kelompok, tanya jawab, presentasi',
         modelPembelajaran: 'Discovery Learning',
         jumlahPertemuan: 2,
-        targetPesertaDidik: 'Peserta didik reguler/tipikal',
+        targetPesertaDidik: 'Peserta didik reguler/tipikal dengan gaya belajar beragam',
+        kebutuhanKhusus: '',
       };
     case 'rpp':
       return {
+        templateRpp: 'rpp_lengkap_k13',
         kompetensiDasar: '',
+        tujuanPembelajaranInput: '',
         pendekatanPembelajaran: 'Saintifik (5M)',
         metodePembelajaran: 'Diskusi kelompok, tanya jawab, demonstrasi',
+        mediaPembelajaran: 'Slide presentasi, papan tulis, LKPD, video kontekstual',
         jumlahPertemuan: 1,
       };
     case 'lkpd':
@@ -188,6 +195,16 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
       const selectedP5 = Array.isArray(values.profilPelajarPancasila) ? (values.profilPelajarPancasila as string[]) : [];
       return (
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Format / Template Modul Ajar Sekolah</Label>
+            <Select value={String(values.templateFormat ?? 'standar_kemendikbud')} onChange={(e) => onChange('templateFormat', e.target.value)}>
+              <option value="standar_kemendikbud">Standar Kemendikbudristek (Informasi Umum, Inti, Lampiran)</option>
+              <option value="ringkas_praktis">Format Ringkas Praktis (Fokus Kegiatan & Asesmen)</option>
+              <option value="lengkap_berdiferensiasi">Format Lengkap + Diferensiasi & KSE</option>
+              <option value="smk_tefa">Format SMK / Teaching Factory (TeFa)</option>
+              <option value="kustom_sekolah">Format Adaptif / Kustom Sekolah</option>
+            </Select>
+          </div>
           <div className="space-y-1.5">
             <Label>Fase Kurikulum Merdeka</Label>
             <Select value={String(values.fase ?? 'Fase E')} onChange={(e) => onChange('fase', e.target.value)}>
@@ -201,19 +218,31 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
             <Input type="number" min={1} max={6} value={Number(values.jumlahPertemuan ?? 2)} onChange={(e) => onChange('jumlahPertemuan', Number(e.target.value))} />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label>Elemen Capaian Pembelajaran (CP) *</Label>
-            <Input placeholder="Contoh: Aljabar dan Fungsi / Menyimak dan Berbicara" value={String(values.elemenCP ?? '')} onChange={(e) => onChange('elemenCP', e.target.value)} />
+            <Label>Capaian Pembelajaran (CP) / Elemen CP *</Label>
+            <Textarea placeholder="Tuliskan elemen atau rumusan Capaian Pembelajaran yang ditargetkan..." value={String(values.elemenCP ?? '')} onChange={(e) => onChange('elemenCP', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Tujuan Pembelajaran (Opsional — AI akan melengkapi/merumuskan jika kosong)</Label>
+            <Textarea placeholder="Contoh: Peserta didik mampu menganalisis dan menyelesaikan masalah SPLTV kontekstual..." value={String(values.tujuanPembelajaranInput ?? '')} onChange={(e) => onChange('tujuanPembelajaranInput', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Model Pembelajaran</Label>
             <Input value={String(values.modelPembelajaran ?? '')} onChange={(e) => onChange('modelPembelajaran', e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>Target Peserta Didik</Label>
+            <Label>Metode Pembelajaran</Label>
+            <Input value={String(values.metodePembelajaran ?? '')} onChange={(e) => onChange('metodePembelajaran', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Karakteristik & Target Peserta Didik</Label>
             <Input value={String(values.targetPesertaDidik ?? '')} onChange={(e) => onChange('targetPesertaDidik', e.target.value)} />
           </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Kebutuhan Khusus Lainnya (Inklusi, Keterbatasan Sarana, Konteks Lokal)</Label>
+            <Input placeholder="Contoh: Tanpa proyektor, adaptasi siswa slow learner, konteks pesisir/pertanian..." value={String(values.kebutuhanKhusus ?? '')} onChange={(e) => onChange('kebutuhanKhusus', e.target.value)} />
+          </div>
           <div className="space-y-2 sm:col-span-2">
-            <Label>Dimensi Profil Pelajar Pancasila</Label>
+            <Label>Dimensi Profil Pelajar Pancasila / Karakter</Label>
             <div className="grid gap-2 sm:grid-cols-2">
               {P5_DIMENSIONS.map((dim) => (
                 <label key={dim} className="flex items-center gap-2 text-xs rounded-lg border border-border p-2.5 cursor-pointer hover:bg-muted/40">
@@ -231,8 +260,22 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
       return (
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
-            <Label>Kompetensi Dasar (KD) *</Label>
+            <Label>Pilihan Template RPP</Label>
+            <Select value={String(values.templateRpp ?? 'rpp_lengkap_k13')} onChange={(e) => onChange('templateRpp', e.target.value)}>
+              <option value="rpp_lengkap_k13">RPP Lengkap Standar K13 (KI, KD, IPK, Materi, 5M, Instrumen)</option>
+              <option value="rpp_1_lembar">RPP 1 Lembar (Ringkas: Tujuan, Kegiatan, Asesmen)</option>
+              <option value="rpp_merdeka_adaptif">RPP Adaptif Kurikulum Merdeka</option>
+              <option value="rpp_praktikum_smk">RPP Praktikum / Bengkel SMK</option>
+              <option value="rps_pertemuan_pt">Rencana Pembelajaran Pertemuan (Perguruan Tinggi)</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Kompetensi Dasar (KD) / Capaian Pembelajaran *</Label>
             <Textarea placeholder="Contoh: 3.4 Menganalisis fungsi kuadrat dan penerapannya dalam masalah kontekstual" value={String(values.kompetensiDasar ?? '')} onChange={(e) => onChange('kompetensiDasar', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Tujuan Pembelajaran (Opsional — AI akan menyusun format ABCD jika kosong)</Label>
+            <Textarea placeholder="Tuliskan tujuan pembelajaran spesifik yang ingin dicapai..." value={String(values.tujuanPembelajaranInput ?? '')} onChange={(e) => onChange('tujuanPembelajaranInput', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Pendekatan Pembelajaran</Label>
@@ -245,6 +288,10 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Metode Pembelajaran</Label>
             <Input value={String(values.metodePembelajaran ?? '')} onChange={(e) => onChange('metodePembelajaran', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Media & Sumber Pembelajaran</Label>
+            <Input placeholder="Contoh: PowerPoint, LKPD, video eksperimen, buku paket kelas X" value={String(values.mediaPembelajaran ?? '')} onChange={(e) => onChange('mediaPembelajaran', e.target.value)} />
           </div>
         </div>
       );

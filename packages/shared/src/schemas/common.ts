@@ -55,6 +55,14 @@ export const aiTextRefineSchema = z.object({
 
 export type AITextRefineInput = z.infer<typeof aiTextRefineSchema>;
 
+export const regenerateSectionSchema = z.object({
+  documentId: z.string().min(1),
+  sectionId: z.string().min(1),
+  customInstruction: z.string().trim().max(800).optional().default(''),
+});
+
+export type RegenerateSectionInput = z.infer<typeof regenerateSectionSchema>;
+
 export const assistantChatSchema = z.object({
   messages: z
     .array(

@@ -2,6 +2,7 @@ import type {
   CurriculumCode,
   DocumentStatus,
   EducationLevelCode,
+  EducatorType,
   ExportFormat,
   ModuleCategory,
   SupportedLanguage,
@@ -35,6 +36,7 @@ export interface UserRecord extends BaseEntity {
 
 // 2. userProfiles
 export interface UserProfile extends BaseEntity {
+  educatorType?: EducatorType;
   institutionName: string;
   nipNuptk?: string;
   educationLevelCode: EducationLevelCode;

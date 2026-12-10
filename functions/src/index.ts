@@ -4,7 +4,12 @@ import { FUNCTION_REGION, GEMINI_API_KEY } from './config/firebase.js';
 import { requireAuthenticatedUser } from './middleware/security.js';
 import { runDocumentGenerationEngine } from './engine/generationEngine.js';
 import { processReferenceDocumentEngine } from './engine/referenceReader.js';
-import { runRefineDocumentText, runTeachingAssistantChat } from './engine/assistantEngine.js';
+import {
+  runRefineDocumentText,
+  runRegenerateDocumentSection,
+  runTeachingAssistantChat,
+} from './engine/assistantEngine.js';
+import { deleteUserAccountEngine } from './engine/accountService.js';
 import { runDocumentExport } from './exporters/exportService.js';
 
 export const healthCheck = onCall({ region: FUNCTION_REGION }, async () => {
@@ -93,6 +98,37 @@ export const refineDocumentText = onCall(
   async (request) => {
     const ctx = await requireAuthenticatedUser(request);
     return runRefineDocumentText({
+      ctx,
+      rawInput: request.data,
+      geminiApiKey: GEMINI_API_KEY.value(),
+    });
+  },
+);
+
+export const deleteUserAccount = onCall(
+  {
+    region: FUNCTION_REGION,
+    timeoutSeconds: 120,
+    memory: '512MiB',
+  },
+  async (request) => {
+    const ctx = await requireAuthenticatedUser(request);
+    const confirmationText =
+      typeof request.data?.confirmationText === 'string' ? request.data.confirmationText : '';
+    return deleteUserAccountEngine({ ctx, confirmationText });
+  },
+);
+
+export const regenerateDocumentSection = onCall(
+  {
+    region: FUNCTION_REGION,
+    secrets: [GEMINI_API_KEY],
+    timeoutSeconds: 90,
+    memory: '512MiB',
+  },
+  async (request) => {
+    const ctx = await requireAuthenticatedUser(request);
+    return runRegenerateDocumentSection({
       ctx,
       rawInput: request.data,
       geminiApiKey: GEMINI_API_KEY.value(),

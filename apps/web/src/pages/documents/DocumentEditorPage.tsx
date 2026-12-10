@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
+  Copy,
   Download,
   Eye,
   History,
   Loader2,
   PenTool,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   Sparkles,
@@ -44,6 +46,7 @@ const ALL_EXPORTS: Array<{ format: ExportFormat; label: string; desc: string }> 
 
 export function DocumentEditorPage() {
   const { documentId } = useParams<{ documentId: string }>();
+  const navigate = useNavigate();
   const uid = useAuthStore((s) => s.firebaseUser?.uid);
   const queryClient = useQueryClient();
 
@@ -55,6 +58,10 @@ export function DocumentEditorPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [regenSectionId, setRegenSectionId] = useState('');
+  const [regenInstruction, setRegenInstruction] = useState('');
 
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [selectedText, setSelectedText] = useState('');
@@ -137,6 +144,35 @@ export function DocumentEditorPage() {
     },
   });
 
+  const regenSectionMutation = useMutation({
+    mutationFn: () =>
+      documentService.regenerateSection({
+        documentId: documentId!,
+        sectionId: regenSectionId,
+        customInstruction: regenInstruction,
+      }),
+    onSuccess: (res) => {
+      setHtmlContent(res.htmlContent);
+      setRegenOpen(false);
+      setRegenInstruction('');
+      toast.success(`Bagian "${res.section.heading}" berhasil di-regenerate (v${res.currentVersion})!`);
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['documentVersions', documentId] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : 'Gagal melakukan regenerasi bagian.');
+    },
+  });
+
+  const duplicateMutation = useMutation({
+    mutationFn: () => documentService.duplicateDocument(docData!, uid!),
+    onSuccess: (newId) => {
+      toast.success('Dokumen berhasil diduplikasi.');
+      queryClient.invalidateQueries({ queryKey: ['documents'] });
+      navigate(`/documents/${newId}`);
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -211,6 +247,29 @@ export function DocumentEditorPage() {
             <Button variant="outline" onClick={() => setHistoryOpen(true)}>
               <History className="h-4 w-4" />
               Versi
+            </Button>
+
+            {(docData.normalizedModel?.sections?.length ?? 0) > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setRegenSectionId(docData.normalizedModel.sections[0]?.id || '');
+                  setRegenOpen(true);
+                }}
+              >
+                <RefreshCw className="h-4 w-4" />
+                Regenerate Bagian
+              </Button>
+            )}
+
+            <Button
+              variant="outline"
+              onClick={() => duplicateMutation.mutate()}
+              disabled={duplicateMutation.isPending}
+              title="Duplikasi Dokumen"
+            >
+              <Copy className="h-4 w-4" />
+              Duplikasi
             </Button>
 
             <Button variant="outline" onClick={() => setExportOpen(true)}>
@@ -328,6 +387,56 @@ export function DocumentEditorPage() {
               ))
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Regenerate Per-Section Dialog */}
+      <Dialog open={regenOpen} onOpenChange={setRegenOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="h-4 w-4 text-primary" />
+              Regenerate Bagian Dokumen dengan AI
+            </DialogTitle>
+            <DialogDescription>
+              Pilih bagian spesifik (misalnya Pertanyaan Pemantik, Kegiatan Inti, Asesmen, atau Lampiran) untuk disusun ulang oleh Gemini AI tanpa mengubah bagian lainnya.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Pilih Bagian Dokumen</Label>
+              <Select value={regenSectionId} onChange={(e) => setRegenSectionId(e.target.value)}>
+                {(docData.normalizedModel?.sections ?? []).map((sec) => (
+                  <option key={sec.id} value={sec.id}>
+                    {sec.heading}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Instruksi Penyesuaian (Opsional)</Label>
+              <Textarea
+                rows={3}
+                value={regenInstruction}
+                onChange={(e) => setRegenInstruction(e.target.value)}
+                placeholder="Contoh: Tambahkan aktivitas diskusi berpasangan dan rubrik penilaian singkat..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRegenOpen(false)}>Batal</Button>
+            <Button
+              disabled={!regenSectionId || regenSectionMutation.isPending}
+              onClick={() => regenSectionMutation.mutate()}
+            >
+              {regenSectionMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              Regenerate Bagian Ini
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

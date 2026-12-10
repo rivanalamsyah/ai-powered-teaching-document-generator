@@ -16,8 +16,11 @@ export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 export const DOCUMENT_STATUSES = ['draft', 'published', 'archived'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
-export const USER_ROLES = ['teacher', 'lecturer', 'instructor', 'admin'] as const;
+export const USER_ROLES = ['user', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+export const EDUCATOR_TYPES = ['teacher', 'lecturer', 'instructor'] as const;
+export type EducatorType = (typeof EDUCATOR_TYPES)[number];
 
 export const USER_PLANS = ['free', 'pro', 'institution'] as const;
 export type UserPlan = (typeof USER_PLANS)[number];

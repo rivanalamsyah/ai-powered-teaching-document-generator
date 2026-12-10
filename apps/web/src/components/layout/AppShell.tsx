@@ -265,20 +265,37 @@ export function AppShell() {
               to="/settings"
               className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 hover:bg-muted transition-colors"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-semibold">
-                <User className="h-3.5 w-3.5" />
-              </div>
+              {userRecord?.photoURL || firebaseUser?.photoURL ? (
+                <img
+                  src={userRecord?.photoURL || firebaseUser?.photoURL || ''}
+                  alt="Avatar"
+                  className="h-7 w-7 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-semibold">
+                  <User className="h-3.5 w-3.5" />
+                </div>
+              )}
               <div className="hidden md:block text-left">
                 <p className="text-xs font-semibold leading-none max-w-[130px] truncate">
                   {userRecord?.displayName || firebaseUser?.displayName || 'Pendidik'}
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5 uppercase">
-                  Paket {userRecord?.plan || 'free'}
+                  {userRecord?.role === 'admin' ? 'Admin' : `Paket ${userRecord?.plan || 'free'}`}
                 </p>
               </div>
             </Link>
           </div>
         </header>
+
+        {firebaseUser && !firebaseUser.emailVerified && (
+          <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900 px-4 sm:px-6 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 no-print">
+            <span>Email Anda ({firebaseUser.email}) belum terverifikasi. Verifikasi email untuk keamanan akun Anda.</span>
+            <Link to="/verify-email" className="font-semibold underline shrink-0">
+              Verifikasi Sekarang
+            </Link>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           <Outlet />

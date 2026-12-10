@@ -1,5 +1,14 @@
 import { HttpsError } from 'firebase-functions/v2/https';
-import { aiTextRefineSchema, assistantChatSchema, type UploadedReference } from '@edudoc/shared';
+import { z } from 'zod';
+import {
+  aiTextRefineSchema,
+  assistantChatSchema,
+  regenerateSectionSchema,
+  renderNormalizedModelToHtml,
+  type DocumentSection,
+  type TeachingDocument,
+  type UploadedReference,
+} from '@edudoc/shared';
 import { adminDb } from '../config/firebase.js';
 import type { AuthenticatedContext } from '../middleware/security.js';
 import { enforceRateLimitAndQuota, recordGenerationMetrics } from '../middleware/security.js';
@@ -111,4 +120,135 @@ export async function runRefineDocumentText(params: {
   });
 
   return { refinedText: res.text.trim() };
+}
+
+const regeneratedSectionOutputSchema = z.object({
+  heading: z.string().min(1),
+  paragraphs: z.array(z.string()).optional(),
+  bullets: z.array(z.string()).optional(),
+  numberedList: z.array(z.string()).optional(),
+  table: z
+    .object({
+      caption: z.string().optional(),
+      headers: z.array(z.string()),
+      rows: z.array(z.array(z.string())),
+    })
+    .optional(),
+  callout: z
+    .object({
+      title: z.string(),
+      content: z.string(),
+      tone: z.enum(['info', 'tip', 'warning']).optional(),
+    })
+    .optional(),
+});
+
+export async function runRegenerateDocumentSection(params: {
+  ctx: AuthenticatedContext;
+  rawInput: unknown;
+  geminiApiKey: string;
+}): Promise<{ htmlContent: string; currentVersion: number; section: DocumentSection }> {
+  const parsed = regenerateSectionSchema.safeParse(params.rawInput);
+  if (!parsed.success) {
+    throw new HttpsError('invalid-argument', parsed.error.message);
+  }
+
+  await enforceRateLimitAndQuota(params.ctx);
+
+  const { documentId, sectionId, customInstruction } = parsed.data;
+  const docRef = adminDb.collection('documents').doc(documentId);
+  const snap = await docRef.get();
+  if (!snap.exists) {
+    throw new HttpsError('not-found', 'Dokumen tidak ditemukan.');
+  }
+
+  const docData = snap.data() as TeachingDocument;
+  if (docData.ownerId !== params.ctx.uid && params.ctx.role !== 'admin') {
+    throw new HttpsError('permission-denied', 'Anda tidak memiliki akses ke dokumen ini.');
+  }
+
+  const sections = docData.normalizedModel?.sections ?? [];
+  const targetIdx = sections.findIndex((s) => s.id === sectionId);
+  if (targetIdx === -1) {
+    throw new HttpsError('not-found', 'Bagian dokumen tidak ditemukan.');
+  }
+
+  const currentSection = sections[targetIdx]!;
+  const aiConfig = await getAIConfigForModule(docData.moduleType);
+  const provider = createAIProvider(params.geminiApiKey);
+
+  const res = await provider.generateStructuredJson({
+    systemInstruction: [
+      'Anda adalah pakar penyusunan dokumen pembelajaran (Modul Ajar, RPP, LKPD, Asesmen).',
+      'Regenerasi HANYA satu bagian dokumen berikut agar lebih berkualitas, kontekstual, dan selaras dengan identitas dokumen.',
+      'Kembalikan HANYA JSON valid dengan struktur: {"heading": "string", "paragraphs"?: ["string"], "bullets"?: ["string"], "numberedList"?: ["string"], "table"?: {"headers": ["string"], "rows": [["string"]]}, "callout"?: {"title": "string", "content": "string", "tone": "info|tip|warning"}}.',
+    ].join('\n\n'),
+    prompt: [
+      `Judul Dokumen: ${docData.title}`,
+      `Modul: ${docData.moduleType} | Mapel: ${docData.subject} | Kelas: ${docData.gradeLevel} | Kurikulum: ${docData.curriculum}`,
+      `Bagian saat ini (JSON):\n${JSON.stringify(currentSection, null, 2)}`,
+      customInstruction ? `Instruksi penyesuaian dari guru: ${customInstruction}` : 'Perkaya dan tingkatkan kualitas pedagogis bagian ini.',
+    ].join('\n\n'),
+    config: { ...aiConfig, temperature: 0.55, maxOutputTokens: 3072 },
+  });
+
+  const cleaned = res.text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+  const checked = regeneratedSectionOutputSchema.safeParse(JSON.parse(cleaned));
+  if (!checked.success) {
+    throw new HttpsError('internal', `Hasil regenerasi bagian tidak valid: ${checked.error.message}`);
+  }
+
+  const updatedSection: DocumentSection = {
+    id: currentSection.id,
+    level: currentSection.level,
+    ...checked.data,
+  };
+
+  const nextSections = [...sections];
+  nextSections[targetIdx] = updatedSection;
+
+  const updatedModel = {
+    ...docData.normalizedModel,
+    sections: nextSections,
+  };
+  const nextHtml = renderNormalizedModelToHtml(updatedModel);
+  const nextVersion = (docData.currentVersion || 1) + 1;
+  const now = new Date().toISOString();
+
+  await Promise.all([
+    docRef.update({
+      normalizedModel: updatedModel,
+      htmlContent: nextHtml,
+      currentVersion: nextVersion,
+      updatedAt: now,
+    }),
+    adminDb.collection('documentVersions').add({
+      documentId,
+      ownerId: params.ctx.uid,
+      createdBy: params.ctx.uid,
+      versionNumber: nextVersion,
+      title: docData.title,
+      htmlContent: nextHtml,
+      structuredContent: docData.structuredContent ?? {},
+      changeNote: `Regenerasi AI pada bagian "${updatedSection.heading}"`,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+      metadata: { regeneratedSectionId: sectionId },
+    }),
+  ]);
+
+  await recordGenerationMetrics({
+    uid: params.ctx.uid,
+    moduleType: docData.moduleType,
+    category: docData.category,
+    tokensUsed: res.inputTokens + res.outputTokens,
+    createdDocument: false,
+  });
+
+  return {
+    htmlContent: nextHtml,
+    currentVersion: nextVersion,
+    section: updatedSection,
+  };
 }

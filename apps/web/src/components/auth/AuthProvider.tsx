@@ -36,22 +36,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function FullscreenLoader() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background">
+      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <p className="text-sm text-muted-foreground">Memverifikasi sesi EduDoc AI...</p>
+    </div>
+  );
+}
+
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { firebaseUser, initialized } = useAuthStore();
   const location = useLocation();
 
-  if (!initialized) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground">Memverifikasi sesi EduDoc AI...</p>
-      </div>
-    );
-  }
-
+  if (!initialized) return <FullscreenLoader />;
   if (!firebaseUser) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
+  return <>{children}</>;
+}
 
+export function PublicOnlyRoute({ children }: { children: ReactNode }) {
+  const { firebaseUser, initialized } = useAuthStore();
+  if (!initialized) return <FullscreenLoader />;
+  if (firebaseUser) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
+export function AdminRoute({ children }: { children: ReactNode }) {
+  const { firebaseUser, userRecord, initialized } = useAuthStore();
+  if (!initialized) return <FullscreenLoader />;
+  if (!firebaseUser) return <Navigate to="/login" replace />;
+  if (userRecord?.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
   return <>{children}</>;
 }

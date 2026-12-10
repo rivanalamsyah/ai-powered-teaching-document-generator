@@ -16,16 +16,29 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref } from 'firebase/storage';
-import type {
-  AITextRefineInput,
-  DocumentStatus,
-  DocumentVersion,
-  ExportFormat,
-  GenerateDocumentRequest,
-  ModuleCategory,
-  TeachingDocument,
+import {
+  MODULE_MAP,
+  renderNormalizedModelToHtml,
+  type AITextRefineInput,
+  type DocumentSection,
+  type DocumentStatus,
+  type DocumentVersion,
+  type ExportFormat,
+  type GenerateDocumentRequest,
+  type GeneratorModuleId,
+  type ModuleCategory,
+  type NormalizedDocumentModel,
+  type RegenerateSectionInput,
+  type TeachingDocument,
 } from '@edudoc/shared';
 import { db, functions, storage } from '@/config/firebase';
+
+export type DocumentSortOption =
+  | 'updatedAt_desc'
+  | 'updatedAt_asc'
+  | 'createdAt_desc'
+  | 'title_asc'
+  | 'title_desc';
 
 export interface DocumentListParams {
   ownerId: string;
@@ -40,6 +53,19 @@ export interface DocumentListResult {
   items: TeachingDocument[];
   lastDoc: DocumentSnapshot | null;
   hasMore: boolean;
+}
+
+export interface CreateManualDocumentParams {
+  ownerId: string;
+  authorName: string;
+  institutionName: string;
+  moduleType: GeneratorModuleId;
+  title: string;
+  subject: string;
+  gradeLevel: string;
+  educationLevel: string;
+  curriculum: string;
+  topic: string;
 }
 
 export interface GenerateDocumentResponse {
@@ -93,10 +119,104 @@ export const documentService = {
     };
   },
 
+  async createManualDocument(params: CreateManualDocumentParams): Promise<string> {
+    const now = new Date().toISOString();
+    const modDef = MODULE_MAP[params.moduleType];
+
+    const normalizedModel: NormalizedDocumentModel = {
+      title: params.title.trim(),
+      subtitle: `${modDef.name} • ${params.subject} (${params.gradeLevel})`,
+      moduleType: params.moduleType,
+      requiresCover: modDef.requiresCover,
+      identity: {
+        institutionName: params.institutionName || 'Satuan Pendidikan',
+        authorName: params.authorName || 'Pendidik',
+        educationLevel: params.educationLevel,
+        subject: params.subject,
+        gradeLevel: params.gradeLevel,
+        curriculum: params.curriculum,
+        academicYear: '2026/2027',
+        semester: 'Ganjil',
+        topic: params.topic || params.title,
+        timeAllocation: '2 x 45 menit',
+      },
+      summary: `Dokumen ${modDef.shortName} untuk mata pelajaran ${params.subject}.`,
+      sections: [
+        {
+          id: 'tujuan',
+          heading: 'Tujuan Pembelajaran',
+          level: 2,
+          numberedList: ['Tuliskan tujuan pembelajaran utama di sini.'],
+        },
+        {
+          id: 'konten',
+          heading: 'Isi & Aktivitas Pembelajaran',
+          level: 2,
+          paragraphs: ['Mulai menyunting konten pembelajaran Anda di Smart Document Editor.'],
+        },
+      ],
+      footerNote: `Dibuat dengan EduDoc AI • ${params.institutionName || 'EduDoc AI'}`,
+      generatedAt: now,
+    };
+
+    const htmlContent = renderNormalizedModelToHtml(normalizedModel);
+
+    const created = await addDoc(collection(db, 'documents'), {
+      ownerId: params.ownerId,
+      createdBy: params.ownerId,
+      moduleType: params.moduleType,
+      category: modDef.category,
+      title: params.title.trim(),
+      summary: normalizedModel.summary,
+      educationLevel: params.educationLevel,
+      subject: params.subject,
+      gradeLevel: params.gradeLevel,
+      curriculum: params.curriculum,
+      topic: params.topic || params.title,
+      language: 'id',
+      structuredContent: {},
+      normalizedModel,
+      htmlContent,
+      currentVersion: 1,
+      tags: [modDef.shortName, params.subject],
+      isFavorite: false,
+      exports: {},
+      referenceIds: [],
+      status: 'draft',
+      createdAt: now,
+      updatedAt: now,
+      metadata: { source: 'manual' },
+    });
+
+    await addDoc(collection(db, 'documentVersions'), {
+      documentId: created.id,
+      ownerId: params.ownerId,
+      createdBy: params.ownerId,
+      versionNumber: 1,
+      title: params.title.trim(),
+      htmlContent,
+      structuredContent: {},
+      changeNote: 'Dokumen baru dibuat secara manual',
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+      metadata: {},
+    });
+
+    return created.id;
+  },
+
   async getDocumentById(documentId: string): Promise<TeachingDocument | null> {
     const snap = await getDoc(doc(db, 'documents', documentId));
     if (!snap.exists()) return null;
     return { id: snap.id, ...(snap.data() as Omit<TeachingDocument, 'id'>) };
+  },
+
+  async renameDocument(documentId: string, title: string): Promise<void> {
+    await updateDoc(doc(db, 'documents', documentId), {
+      title: title.trim(),
+      updatedAt: new Date().toISOString(),
+    });
   },
 
   async saveDocumentContent(params: {
@@ -198,6 +318,17 @@ export const documentService = {
 
   async refineText(input: AITextRefineInput): Promise<RefineTextResponse> {
     const fn = httpsCallable<AITextRefineInput, RefineTextResponse>(functions, 'refineDocumentText');
+    const result = await fn(input);
+    return result.data;
+  },
+
+  async regenerateSection(
+    input: RegenerateSectionInput,
+  ): Promise<{ htmlContent: string; currentVersion: number; section: DocumentSection }> {
+    const fn = httpsCallable<
+      RegenerateSectionInput,
+      { htmlContent: string; currentVersion: number; section: DocumentSection }
+    >(functions, 'regenerateDocumentSection');
     const result = await fn(input);
     return result.data;
   },

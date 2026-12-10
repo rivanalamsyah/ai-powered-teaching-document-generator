@@ -26,12 +26,12 @@ service cloud.firestore {
       return request.resource.data.ownerId == resource.data.ownerId;
     }
 
-    // 1. users: user can read/update own basic profile, role/plan protected
+    // 1. users: user can read/update own basic profile, role/plan strictly protected (cannot self-escalate)
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid) &&
         request.resource.data.ownerId == uid &&
-        request.resource.data.role in ['teacher', 'lecturer', 'instructor'] &&
+        request.resource.data.role == 'user' &&
         request.resource.data.plan == 'free';
       allow update: if isOwner(uid) &&
         ownerUnchanged() &&

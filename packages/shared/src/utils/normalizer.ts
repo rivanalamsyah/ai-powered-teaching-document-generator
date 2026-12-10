@@ -131,6 +131,28 @@ function mapModulAjar(data: ModulAjarOutput): DocumentSection[] {
       rows: [[data.refleksi.guru.map((x) => `• ${x}`).join('\n'), data.refleksi.pesertaDidik.map((x) => `• ${x}`).join('\n')]],
     },
   });
+  if (data.targetPesertaDidik || data.modelPembelajaran) {
+    sections.splice(3, 0, {
+      id: 'target-model',
+      heading: 'Target Peserta Didik & Model Pembelajaran',
+      level: 2,
+      bullets: [
+        ...(data.targetPesertaDidik ? [`Target Peserta Didik: ${data.targetPesertaDidik}`] : []),
+        ...(data.modelPembelajaran ? [`Model Pembelajaran: ${data.modelPembelajaran}`] : []),
+      ],
+    });
+  }
+  if (data.lampiran && (data.lampiran.lembarKerjaRingkas || data.lampiran.bahanBacaanRingkas)) {
+    sections.push({
+      id: 'lampiran',
+      heading: 'Lampiran Relevan (LKPD & Bahan Bacaan)',
+      level: 2,
+      paragraphs: [
+        ...(data.lampiran.lembarKerjaRingkas ? [`Ringkasan LKPD: ${data.lampiran.lembarKerjaRingkas}`] : []),
+        ...(data.lampiran.bahanBacaanRingkas ? [`Ringkasan Bahan Bacaan: ${data.lampiran.bahanBacaanRingkas}`] : []),
+      ],
+    });
+  }
   if (data.glosarium.length > 0) {
     sections.push({
       id: 'glosarium',
@@ -147,9 +169,9 @@ function mapModulAjar(data: ModulAjarOutput): DocumentSection[] {
 }
 
 function mapRpp(data: RppOutput): DocumentSection[] {
-  return [
+  const sections: DocumentSection[] = [
     { id: 'ki', heading: 'A. Kompetensi Inti (KI)', level: 2, numberedList: data.kompetensiInti },
-    { id: 'kd', heading: 'B. Kompetensi Dasar (KD)', level: 2, numberedList: data.kompetensiDasar },
+    { id: 'kd', heading: 'B. Kompetensi Dasar / Capaian', level: 2, numberedList: data.kompetensiDasar },
     { id: 'ipk', heading: 'C. Indikator Pencapaian Kompetensi (IPK)', level: 2, numberedList: data.indikatorPencapaian },
     { id: 'tujuan', heading: 'D. Tujuan Pembelajaran', level: 2, numberedList: data.tujuanPembelajaran },
     {
@@ -168,13 +190,13 @@ function mapRpp(data: RppOutput): DocumentSection[] {
     },
     {
       id: 'metode',
-      heading: 'F. Pendekatan, Model, Metode & Media',
+      heading: 'F. Pendekatan, Model, Metode & Media Pembelajaran',
       level: 2,
       bullets: [
         `Pendekatan: ${data.pendekatanDanMetode.pendekatan}`,
         `Model: ${data.pendekatanDanMetode.model}`,
         `Metode: ${data.pendekatanDanMetode.metode.join(', ')}`,
-        `Media & Sumber: ${data.pendekatanDanMetode.mediaDanSumber.join(', ')}`,
+        `Media & Sumber Belajar: ${data.pendekatanDanMetode.mediaDanSumber.join(', ')}`,
       ],
     },
     {
@@ -195,7 +217,7 @@ function mapRpp(data: RppOutput): DocumentSection[] {
       heading: 'H. Penilaian Hasil Belajar',
       level: 2,
       table: {
-        headers: ['Aspek Penilaian', 'Teknik & Instrumen'],
+        headers: ['Aspek Penilaian', 'Teknik & Prosedur'],
         rows: [
           ['Sikap', data.penilaian.sikap],
           ['Pengetahuan', data.penilaian.pengetahuan],
@@ -204,6 +226,42 @@ function mapRpp(data: RppOutput): DocumentSection[] {
       },
     },
   ];
+
+  if (data.instrumenPenilaian && data.instrumenPenilaian.length > 0) {
+    sections.push({
+      id: 'instrumen-penilaian',
+      heading: 'I. Instrumen Penilaian',
+      level: 2,
+      table: {
+        headers: ['Aspek', 'Teknik', 'Bentuk Instrumen', 'Contoh Butir / Rubrik'],
+        rows: data.instrumenPenilaian.map((i) => [
+          i.aspek,
+          i.teknik,
+          i.bentukInstrumen,
+          i.contohButirAtauRubrik,
+        ]),
+      },
+    });
+  }
+
+  if (data.refleksi) {
+    sections.push({
+      id: 'refleksi-rpp',
+      heading: 'J. Refleksi Pembelajaran',
+      level: 2,
+      table: {
+        headers: ['Refleksi Guru', 'Refleksi Peserta Didik'],
+        rows: [
+          [
+            data.refleksi.guru.map((x) => `• ${x}`).join('\n'),
+            data.refleksi.pesertaDidik.map((x) => `• ${x}`).join('\n'),
+          ],
+        ],
+      },
+    });
+  }
+
+  return sections;
 }
 
 function mapLkpd(data: LkpdOutput): DocumentSection[] {

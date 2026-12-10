@@ -1,16 +1,26 @@
 import {
+  applyActionCode,
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
+  verifyPasswordResetCode,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import type { UserProfile, UserRecord, UserRole, UserSettings } from '@edudoc/shared';
-import { auth, db } from '@/config/firebase';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import type { EducatorType, UserProfile, UserRecord, UserSettings } from '@edudoc/shared';
+import { auth, db, functions, storage } from '@/config/firebase';
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -19,13 +29,39 @@ export interface RegisterPayload {
   email: string;
   password: string;
   displayName: string;
-  role: Exclude<UserRole, 'admin'>;
+  educatorType: EducatorType;
   institutionName?: string;
+}
+
+export function formatFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code;
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Email atau kata sandi salah. Silakan periksa kembali.';
+    case 'auth/email-already-in-use':
+      return 'Alamat email ini sudah terdaftar. Silakan masuk atau reset kata sandi.';
+    case 'auth/weak-password':
+      return 'Kata sandi terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf dan angka.';
+    case 'auth/too-many-requests':
+      return 'Terlalu banyak percobaan gagal. Silakan tunggu beberapa menit lalu coba lagi.';
+    case 'auth/popup-closed-by-user':
+      return 'Jendela login Google ditutup sebelum proses selesai.';
+    case 'auth/expired-action-code':
+      return 'Tautan sudah kedaluwarsa. Silakan minta tautan baru.';
+    case 'auth/invalid-action-code':
+      return 'Tautan tidak valid atau sudah pernah digunakan.';
+    case 'auth/requires-recent-login':
+      return 'Demi keamanan, silakan masukkan ulang kata sandi Anda atau login kembali.';
+    default:
+      return err instanceof Error ? err.message : 'Terjadi kesalahan autentikasi.';
+  }
 }
 
 async function ensureUserDocuments(
   firebaseUser: FirebaseUser,
-  defaults?: { displayName?: string; role?: Exclude<UserRole, 'admin'>; institutionName?: string },
+  defaults?: { displayName?: string; educatorType?: EducatorType; institutionName?: string },
 ): Promise<{ userRecord: UserRecord; userProfile: UserProfile; userSettings: UserSettings }> {
   const uid = firebaseUser.uid;
   const now = new Date().toISOString();
@@ -51,13 +87,16 @@ async function ensureUserDocuments(
       email: firebaseUser.email ?? '',
       displayName: defaults?.displayName ?? firebaseUser.displayName ?? 'Pendidik EduDoc',
       photoURL: firebaseUser.photoURL ?? undefined,
-      role: defaults?.role ?? 'teacher',
+      role: 'user',
       plan: 'free',
       status: 'active',
       onboardingCompleted: Boolean(defaults?.institutionName),
       createdAt: now,
       updatedAt: now,
-      metadata: { provider: firebaseUser.providerData[0]?.providerId ?? 'password' },
+      metadata: {
+        provider: firebaseUser.providerData[0]?.providerId ?? 'password',
+        emailVerified: firebaseUser.emailVerified,
+      },
     };
     await setDoc(userRef, userRecord);
   }
@@ -66,19 +105,26 @@ async function ensureUserDocuments(
   if (profileSnap.exists()) {
     userProfile = { id: profileSnap.id, ...(profileSnap.data() as Omit<UserProfile, 'id'>) };
   } else {
+    const educatorType = defaults?.educatorType ?? 'teacher';
     userProfile = {
       id: uid,
       ownerId: uid,
       createdBy: uid,
+      educatorType,
       institutionName: defaults?.institutionName ?? '',
       nipNuptk: '',
-      educationLevelCode: 'sma',
+      educationLevelCode: educatorType === 'lecturer' ? 'pt' : educatorType === 'instructor' ? 'kursus' : 'sma',
       defaultSubjects: [],
       teachingClasses: [],
-      curriculumPreference: 'kurikulum_merdeka',
+      curriculumPreference: educatorType === 'lecturer' ? 'obe_pt' : 'kurikulum_merdeka',
       city: '',
       signatureName: userRecord.displayName,
-      signatureTitle: userRecord.role === 'lecturer' ? 'Dosen Pengampu' : 'Guru Mata Pelajaran',
+      signatureTitle:
+        educatorType === 'lecturer'
+          ? 'Dosen Pengampu'
+          : educatorType === 'instructor'
+            ? 'Instruktur'
+            : 'Guru Mata Pelajaran',
       status: 'active',
       createdAt: now,
       updatedAt: now,
@@ -121,9 +167,15 @@ export const authService = {
   async registerWithEmail(payload: RegisterPayload) {
     const cred = await createUserWithEmailAndPassword(auth, payload.email, payload.password);
     await updateProfile(cred.user, { displayName: payload.displayName });
+    try {
+      const continueUrl = `${window.location.origin}/verify-email`;
+      await sendEmailVerification(cred.user, { url: continueUrl });
+    } catch {
+      // Non-fatal if email verification delivery fails in offline dev
+    }
     return ensureUserDocuments(cred.user, {
       displayName: payload.displayName,
-      role: payload.role,
+      educatorType: payload.educatorType,
       institutionName: payload.institutionName,
     });
   },
@@ -134,7 +186,99 @@ export const authService = {
   },
 
   async sendPasswordReset(email: string) {
-    await sendPasswordResetEmail(auth, email);
+    const continueUrl = `${window.location.origin}/reset-password`;
+    await sendPasswordResetEmail(auth, email, { url: continueUrl });
+  },
+
+  async verifyResetCode(oobCode: string): Promise<string> {
+    return verifyPasswordResetCode(auth, oobCode);
+  },
+
+  async confirmResetPassword(oobCode: string, newPassword: string): Promise<void> {
+    await confirmPasswordReset(auth, oobCode, newPassword);
+  },
+
+  async sendVerificationEmail(): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sesi pengguna tidak ditemukan.');
+    await sendEmailVerification(user, { url: `${window.location.origin}/verify-email` });
+  },
+
+  async applyEmailVerificationCode(oobCode: string): Promise<void> {
+    await applyActionCode(auth, oobCode);
+    if (auth.currentUser) {
+      await auth.currentUser.reload();
+    }
+  },
+
+  async reloadCurrentUser(): Promise<FirebaseUser | null> {
+    if (!auth.currentUser) return null;
+    await auth.currentUser.reload();
+    return auth.currentUser;
+  },
+
+  async uploadProfilePhoto(uid: string, file: File): Promise<string> {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      throw new Error('Format foto harus JPG, PNG, atau WEBP.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Ukuran foto profil maksimal 5 MB.');
+    }
+
+    const ext = file.name.split('.').pop() || 'jpg';
+    const storagePath = `users/${uid}/avatar/profile_${Date.now()}.${ext}`;
+    const storageRef = ref(storage, storagePath);
+    await uploadBytes(storageRef, file, { contentType: file.type });
+    const photoURL = await getDownloadURL(storageRef);
+
+    if (auth.currentUser) {
+      await updateProfile(auth.currentUser, { photoURL });
+    }
+    await setDoc(
+      doc(db, 'users', uid),
+      { photoURL, updatedAt: new Date().toISOString() },
+      { merge: true },
+    );
+
+    return photoURL;
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      throw new Error('Pengguna tidak terautentikasi.');
+    }
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+  },
+
+  async deleteAccount(confirmationText: string, currentPassword?: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Pengguna tidak terautentikasi.');
+
+    const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+    if (hasPasswordProvider && currentPassword && user.email) {
+      const cred = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, cred);
+    }
+
+    try {
+      const fn = httpsCallable<{ confirmationText: string }, { deleted: boolean }>(
+        functions,
+        'deleteUserAccount',
+      );
+      await fn({ confirmationText });
+    } catch {
+      // Fallback cleanup if Cloud Functions are not deployed yet
+      await Promise.allSettled([
+        deleteDoc(doc(db, 'userProfiles', user.uid)),
+        deleteDoc(doc(db, 'userSettings', user.uid)),
+      ]);
+      await deleteUser(user);
+    }
+    await signOut(auth).catch(() => {});
   },
 
   async logout() {
@@ -163,6 +307,9 @@ export const authService = {
 
   async completeOnboarding(uid: string, displayName: string): Promise<void> {
     const now = new Date().toISOString();
+    if (auth.currentUser && auth.currentUser.displayName !== displayName) {
+      await updateProfile(auth.currentUser, { displayName });
+    }
     await setDoc(
       doc(db, 'users', uid),
       { displayName, onboardingCompleted: true, updatedAt: now },

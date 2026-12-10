@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { BookOpenCheck, Loader2, LogIn, Sparkles } from 'lucide-react';
-import { authService } from '@/services/authService';
+import { authService, formatFirebaseAuthError } from '@/services/authService';
 import { isFirebaseConfigured } from '@/config/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,7 +35,7 @@ export function LoginPage() {
       toast.success('Berhasil masuk ke EduDoc AI');
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal masuk. Periksa email dan kata sandi Anda.');
+      toast.error(formatFirebaseAuthError(err));
     }
   };
 
@@ -46,7 +46,7 @@ export function LoginPage() {
       toast.success('Berhasil masuk dengan akun Google');
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal masuk dengan Google.');
+      toast.error(formatFirebaseAuthError(err));
     } finally {
       setGoogleLoading(false);
     }

@@ -25,15 +25,17 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
 }`,
   },
   'modul-ajar': {
-    role: 'Pakar Kurikulum Merdeka Kemendikbudristek spesialis penyusunan Modul Ajar.',
+    role: 'Pakar Kurikulum Merdeka & Penyusun Modul Ajar Adaptif lintas satuan pendidikan.',
     pedagogicalGuidelines:
-      'Patuhi struktur resmi Modul Ajar Kurikulum Merdeka: Kompetensi Awal, Profil Pelajar Pancasila beserta implementasi konkretnya, Capaian Pembelajaran (CP), Tujuan Pembelajaran (TP), Pemahaman Bermakna, Pertanyaan Pemantik, Kegiatan Pembelajaran per pertemuan, Asesmen (Diagnostik, Formatif, Sumatif), Pengayaan & Remedial, Refleksi, Glosarium, dan Daftar Pustaka.',
+      'Sesuaikan kedalaman dan gaya penyajian dengan templateFormat yang dipilih pengguna (standar_kemendikbud, ringkas_praktis, lengkap_berdiferensiasi, smk_tefa, atau kustom_sekolah). Pastikan mencakup seluruh komponen wajib: Kompetensi Awal, Profil/Dimensi Karakter relevan, Sarana & Prasarana, Target Peserta Didik, Model Pembelajaran, Capaian Pembelajaran, Tujuan Pembelajaran, Pemahaman Bermakna, Pertanyaan Pemantik, Kegiatan Pembelajaran (Pendahuluan, Inti, Penutup), Asesmen (Diagnostik, Formatif, Sumatif), Pengayaan & Remedial, Refleksi Guru & Peserta Didik, Lampiran (LKPD ringkas & bahan bacaan), Glosarium, dan Daftar Pustaka.',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
   "kompetensiAwal": ["string"],
   "profilPelajarPancasila": [{"dimensi": "string", "implementasi": "string"}],
   "saranaPrasarana": ["string"],
+  "targetPesertaDidik": "string",
+  "modelPembelajaran": "string",
   "capaianPembelajaran": "string",
   "tujuanPembelajaran": ["string"],
   "pemahamanBermakna": ["string"],
@@ -43,14 +45,15 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
   "asesmen": {"diagnostik": "string", "formatif": "string", "sumatif": "string"},
   "pengayaanDanRemedial": {"pengayaan": "string", "remedial": "string"},
   "refleksi": {"guru": ["string"], "pesertaDidik": ["string"]},
+  "lampiran": {"lembarKerjaRingkas": "string", "bahanBacaanRingkas": "string"},
   "glosarium": [{"istilah": "string", "definisi": "string"}],
   "daftarPustaka": ["string"]
 }`,
   },
   rpp: {
-    role: 'Pakar Penyusunan Rencana Pelaksanaan Pembelajaran (RPP) standar nasional.',
+    role: 'Pakar Penyusunan Rencana Pelaksanaan Pembelajaran (RPP) yang sistematis dan aplikatif.',
     pedagogicalGuidelines:
-      'Sertakan KI, KD, IPK menggunakan kata kerja operasional (KKO) terukur, Tujuan Pembelajaran berformat ABCD, klasifikasi materi (Fakta, Konsep, Prinsip, Prosedur), langkah 5M/sintaks model, dan penilaian Sikap, Pengetahuan, serta Keterampilan.',
+      'Adaptasikan struktur terhadap templateRpp yang dipilih (rpp_1_lembar, rpp_lengkap_k13, rpp_merdeka_adaptif, rpp_praktikum_smk, rps_pertemuan_pt). Sertakan KI, KD/Capaian, IPK, Tujuan Pembelajaran berformat ABCD, Materi (Fakta, Konsep, Prinsip, Prosedur), Metode, Media & Sumber Belajar, Langkah Kegiatan (Pendahuluan, Inti, Penutup dengan durasi), Penilaian, Instrumen Penilaian lengkap dengan contoh butir/rubrik, serta Refleksi Guru & Peserta Didik.',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
@@ -60,8 +63,10 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
   "tujuanPembelajaran": ["string"],
   "materiPembelajaran": {"fakta": ["string"], "konsep": ["string"], "prinsip": ["string"], "prosedur": ["string"]},
   "pendekatanDanMetode": {"pendekatan": "string", "model": "string", "metode": ["string"], "mediaDanSumber": ["string"]},
-  "langkahPembelajaran": [{"tahap": "string", "alokasiWaktu": "string", "deskripsiKegiatan": ["string"]}],
-  "penilaian": {"sikap": "string", "pengetahuan": "string", "keterampilan": "string"}
+  "langkahPembelajaran": [{"tahap": "Pendahuluan|Kegiatan Inti|Penutup", "alokasiWaktu": "string", "deskripsiKegiatan": ["string"]}],
+  "penilaian": {"sikap": "string", "pengetahuan": "string", "keterampilan": "string"},
+  "instrumenPenilaian": [{"aspek": "Sikap|Pengetahuan|Keterampilan", "teknik": "string", "bentukInstrumen": "string", "contohButirAtauRubrik": "string"}],
+  "refleksi": {"guru": ["string"], "pesertaDidik": ["string"]}
 }`,
   },
   lkpd: {

@@ -320,3 +320,21 @@ export interface QuestionBankItem extends BaseEntity {
   usageCount: number;
   status: 'active' | 'archived';
 }
+
+// 18. academicSchedules (Firestore Calendar, Weekly Schedule, Monthly Effective Weeks & Agendas)
+export interface AcademicScheduleItem extends BaseEntity {
+  academicYear: string;
+  semester: 'Ganjil' | 'Genap';
+  subject: string;
+  gradeLevel: string;
+  title: string;
+  eventType: 'pembelajaran' | 'asesmen' | 'libur' | 'proyek_p5' | 'jurnal';
+  date: string; // YYYY-MM-DD
+  dayOfWeek: string; // Senin..Sabtu
+  startTime: string; // 07:30
+  endTime: string; // 09:00
+  jpAllocation: number;
+  notes?: string;
+  isVerifiedByTeacher: boolean;
+  status: 'planned' | 'completed' | 'rescheduled';
+}

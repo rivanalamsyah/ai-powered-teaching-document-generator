@@ -217,18 +217,22 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
 }`,
   },
   'student-report': {
-    role: 'Wali Kelas & Pendidik Profesional Penyusun Narasi Rapor.',
+    role: 'Wali Kelas & Pendidik Profesional Penyusun Narasi Laporan Perkembangan Siswa.',
     pedagogicalGuidelines:
-      'Tulis deskripsi capaian kompetensi yang positif, spesifik, berbasis bukti penguasaan kompetensi, memotivasi tanpa menghakimi, serta berikan saran kolaborasi yang realistis untuk orang tua.',
+      'Hormati privasi siswa: gunakan tepat nama/pseudonim yang diberikan tanpa mengarang identitas pribadi tambahan. Tulis deskripsi perkembangan, ringkasan capaian, kekuatan, area pengembangan, rekomendasi pembelajaran, rekomendasi remedial, rekomendasi pengayaan, dan catatan pendidik secara konstruktif, empatik, dan berbasis bukti.',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
   "namaSiswa": "string",
   "nilaiAkhir": number,
   "predikat": "string",
+  "deskripsiPerkembangan": "string",
   "deskripsiCapaianKompetensi": "string",
   "kekuatanUtama": ["string"],
   "areaPengembangan": ["string"],
+  "rekomendasiPembelajaran": ["string"],
+  "rekomendasiRemedial": "string",
+  "rekomendasiPengayaan": "string",
   "catatanWaliKelas": "string",
   "rekomendasiUntukOrangTua": ["string"]
 }`,

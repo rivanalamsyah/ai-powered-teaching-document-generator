@@ -757,10 +757,10 @@ function mapTeachingJournal(data: TeachingJournalOutput): DocumentSection[] {
 }
 
 function mapStudentReport(data: StudentReportOutput): DocumentSection[] {
-  return [
+  const sections: DocumentSection[] = [
     {
       id: 'capaian',
-      heading: `Capaian Kompetensi — ${data.namaSiswa}`,
+      heading: `Ringkasan Capaian — ${data.namaSiswa}`,
       level: 2,
       callout: {
         title: `Nilai Akhir: ${data.nilaiAkhir} (${data.predikat})`,
@@ -768,11 +768,43 @@ function mapStudentReport(data: StudentReportOutput): DocumentSection[] {
         tone: 'info',
       },
     },
+  ];
+  if (data.deskripsiPerkembangan) {
+    sections.push({
+      id: 'perkembangan',
+      heading: 'Deskripsi Perkembangan Peserta Didik',
+      level: 2,
+      paragraphs: [data.deskripsiPerkembangan],
+    });
+  }
+  sections.push(
     { id: 'kekuatan', heading: 'Kekuatan Utama Peserta Didik', level: 2, bullets: data.kekuatanUtama },
     { id: 'pengembangan', heading: 'Area yang Perlu Dikembangkan', level: 2, bullets: data.areaPengembangan },
-    { id: 'wali-kelas', heading: 'Catatan Wali Kelas / Pendidik', level: 2, paragraphs: [data.catatanWaliKelas] },
+  );
+  if (data.rekomendasiPembelajaran && data.rekomendasiPembelajaran.length > 0) {
+    sections.push({
+      id: 'rekomendasi-pembelajaran',
+      heading: 'Rekomendasi Pembelajaran',
+      level: 2,
+      bullets: data.rekomendasiPembelajaran,
+    });
+  }
+  if (data.rekomendasiRemedial || data.rekomendasiPengayaan) {
+    sections.push({
+      id: 'remedial-pengayaan',
+      heading: 'Rekomendasi Remedial & Pengayaan',
+      level: 2,
+      paragraphs: [
+        ...(data.rekomendasiRemedial ? [`Rekomendasi Remedial: ${data.rekomendasiRemedial}`] : []),
+        ...(data.rekomendasiPengayaan ? [`Rekomendasi Pengayaan: ${data.rekomendasiPengayaan}`] : []),
+      ],
+    });
+  }
+  sections.push(
+    { id: 'wali-kelas', heading: 'Catatan Pendidik / Wali Kelas', level: 2, paragraphs: [data.catatanWaliKelas] },
     { id: 'orang-tua', heading: 'Rekomendasi Kolaborasi Orang Tua', level: 2, bullets: data.rekomendasiUntukOrangTua },
-  ];
+  );
+  return sections;
 }
 
 function mapRemedialEnrichment(data: RemedialEnrichmentOutput): DocumentSection[] {

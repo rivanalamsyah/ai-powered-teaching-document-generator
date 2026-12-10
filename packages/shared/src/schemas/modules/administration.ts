@@ -6,6 +6,8 @@ export const academicPlannerInputSchema = educationIdentityInputSchema.extend({
   hoursPerWeek: z.coerce.number().int().min(1).max(24).default(4),
   effectiveWeeksGanjil: z.coerce.number().int().min(10).max(26).default(18),
   effectiveWeeksGenap: z.coerce.number().int().min(10).max(26).default(16),
+  learningDays: z.array(z.string()).min(1).default(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']),
+  holidayCalendar: z.string().trim().max(800).default('Libur Semester, Hari Raya Idul Fitri, Libur Nasional, Ujian Sekolah'),
   specialAgendas: z.string().trim().max(600).default('PTS, PAS, PAT, Proyek P5, Libur Hari Besar'),
 });
 export type AcademicPlannerInput = z.infer<typeof academicPlannerInputSchema>;
@@ -116,14 +118,18 @@ export const teachingJournalOutputSchema = z.object({
 });
 export type TeachingJournalOutput = z.infer<typeof teachingJournalOutputSchema>;
 
-// 14. AI Student Report Generator
+// 14. AI Student Report Generator (Privacy-First with Pseudonymization)
 export const studentReportInputSchema = educationIdentityInputSchema.extend({
-  studentName: z.string().trim().min(2, 'Nama peserta didik wajib diisi').max(120),
+  studentName: z.string().trim().min(2, 'Nama/Pseudonim peserta didik wajib diisi').max(120),
+  isPseudonymized: z.boolean().default(true),
+  assessmentPeriod: z.string().trim().max(80).default('Akhir Semester Ganjil'),
+  competencyFocus: z.string().trim().max(600).optional().default(''),
   finalScore: z.coerce.number().min(0).max(100).default(85),
   kkm: z.coerce.number().min(50).max(100).default(75),
-  masteredCompetencies: z.string().trim().min(5, 'Kompetensi yang dikuasai wajib diisi').max(800),
+  masteredCompetencies: z.string().trim().min(5, 'Kekuatan/kompetensi yang dikuasai wajib diisi').max(800),
   developingCompetencies: z.string().trim().max(800).default(''),
   attitudeHighlights: z.string().trim().max(500).default('Aktif berdiskusi, sopan, dan bertanggung jawab'),
+  teacherNotes: z.string().trim().max(500).optional().default(''),
   tone: z.enum(['formal_akademis', 'hangat_konstruktif']).default('hangat_konstruktif'),
 });
 export type StudentReportInput = z.infer<typeof studentReportInputSchema>;
@@ -134,9 +140,13 @@ export const studentReportOutputSchema = z.object({
   namaSiswa: z.string(),
   nilaiAkhir: z.number(),
   predikat: z.string(),
+  deskripsiPerkembangan: z.string().optional(),
   deskripsiCapaianKompetensi: z.string(),
   kekuatanUtama: z.array(z.string()),
   areaPengembangan: z.array(z.string()),
+  rekomendasiPembelajaran: z.array(z.string()).optional(),
+  rekomendasiRemedial: z.string().optional(),
+  rekomendasiPengayaan: z.string().optional(),
   catatanWaliKelas: z.string(),
   rekomendasiUntukOrangTua: z.array(z.string()),
 });

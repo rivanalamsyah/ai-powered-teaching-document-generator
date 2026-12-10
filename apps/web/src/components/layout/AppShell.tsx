@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Award,
   Bell,
   BookOpenCheck,
   Bot,
+  CalendarRange,
   CheckCheck,
   Database,
   FileSearch,
@@ -36,6 +38,8 @@ const NAV_ITEMS = [
   { to: '/generators', label: 'Generator Dokumen (15)', icon: Sparkles },
   { to: '/documents', label: 'Dokumen Saya', icon: FolderKanban },
   { to: '/question-bank', label: 'Bank Soal Interaktif', icon: Database },
+  { to: '/academic-planner', label: 'Academic Planner', icon: CalendarRange },
+  { to: '/student-reports', label: 'Laporan Siswa (Batch)', icon: Award },
   { to: '/templates', label: 'Perpustakaan Template', icon: LayoutTemplate },
   { to: '/references', label: 'Pembaca Referensi AI', icon: FileSearch },
   { to: '/assistant', label: 'Asisten AI Mengajar', icon: Bot },

@@ -19,6 +19,7 @@ import {
   MODULE_MAP,
   renderNormalizedModelToHtml,
   type AITextRefineInput,
+  type DocumentQualityReview,
   type DocumentSection,
   type DocumentStatus,
   type DocumentVersion,
@@ -330,6 +331,12 @@ export const documentService = {
       RegenerateSectionInput,
       { htmlContent: string; currentVersion: number; section: DocumentSection }
     >('regenerateDocumentSection', input);
+  },
+
+  async reviewDocumentQuality(documentId: string): Promise<DocumentQualityReview> {
+    return callBackend<{ documentId: string }, DocumentQualityReview>('reviewDocumentQuality', {
+      documentId,
+    });
   },
 
   async getStorageFileUrl(storagePath: string): Promise<string> {

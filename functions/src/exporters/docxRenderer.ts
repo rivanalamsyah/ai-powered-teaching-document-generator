@@ -98,6 +98,7 @@ export async function renderDocxBuffer(model: NormalizedDocumentModel): Promise<
     children.push(
       new Paragraph({
         heading: section.level === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2,
+        keepNext: true,
         spacing: { before: 240, after: 100 },
         children: [new TextRun({ text: section.heading, bold: true, color: '1E3A8A' })],
       }),
@@ -138,9 +139,9 @@ export async function renderDocxBuffer(model: NormalizedDocumentModel): Promise<
         new Table({
           width: { size: 100, type: WidthType.PERCENTAGE },
           rows: [
-            new TableRow({ tableHeader: true, children: section.table.headers.map((h) => makeCell(h, true)) }),
+            new TableRow({ tableHeader: true, cantSplit: true, children: section.table.headers.map((h) => makeCell(h, true)) }),
             ...section.table.rows.map(
-              (row) => new TableRow({ children: row.map((cell) => makeCell(cell, false)) }),
+              (row) => new TableRow({ cantSplit: true, children: row.map((cell) => makeCell(cell, false)) }),
             ),
           ],
         }),
@@ -154,6 +155,12 @@ export async function renderDocxBuffer(model: NormalizedDocumentModel): Promise<
     description: model.summary,
     sections: [
       {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 }, // Standard A4 (210mm x 297mm in twips)
+            margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }, // 1-inch professional margins
+          },
+        },
         headers: {
           default: new Header({
             children: [

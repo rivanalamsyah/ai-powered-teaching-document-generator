@@ -55,11 +55,37 @@ export async function renderXlsxBuffer(model: NormalizedDocumentModel): Promise<
       });
 
       for (const row of section.table.rows) {
-        const added = sheet.addRow(row);
+        const parsedRow = row.map((val) => (/^\d+(\.\d+)?$/.test(val.trim()) ? Number(val.trim()) : val));
+        const added = sheet.addRow(parsedRow);
         added.eachCell((cell) => {
           cell.alignment = { vertical: 'top', wrapText: true };
         });
       }
+
+      // Add automatic SUM formula row if any numeric column exists (e.g. Skor, Bobot, JP)
+      const dataRowCount = section.table.rows.length;
+      if (dataRowCount > 0) {
+        const numericColIndices: number[] = [];
+        section.table.headers.forEach((_, colIdx) => {
+          const allNumeric = section.table!.rows.every((r) => /^\d+(\.\d+)?$/.test((r[colIdx] ?? '').trim()));
+          if (allNumeric) numericColIndices.push(colIdx);
+        });
+        if (numericColIndices.length > 0) {
+          const summaryRowValues = section.table.headers.map((_, colIdx) => {
+            if (colIdx === 0 && !numericColIndices.includes(0)) return 'TOTAL';
+            if (numericColIndices.includes(colIdx)) {
+              const colLetter = String.fromCharCode(65 + colIdx);
+              return { formula: `SUM(${colLetter}2:${colLetter}${dataRowCount + 1})` };
+            }
+            return '';
+          });
+          const totalRow = sheet.addRow(summaryRowValues);
+          totalRow.font = { bold: true };
+        }
+      }
+
+      sheet.headerFooter.oddHeader = `&C${model.title}`;
+      sheet.headerFooter.oddFooter = `&C${model.footerNote || 'EduDoc AI'} — Halaman &P dari &N`;
 
       sheet.columns.forEach((col) => {
         col.width = 24;

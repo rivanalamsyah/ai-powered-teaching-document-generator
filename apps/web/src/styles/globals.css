@@ -168,11 +168,26 @@
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 20mm 18mm;
+  }
   .no-print {
     display: none !important;
   }
   body {
     background: #ffffff !important;
     color: #000000 !important;
+  }
+  .edudoc-prose h1,
+  .edudoc-prose h2,
+  .edudoc-prose h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .edudoc-prose tr,
+  .edudoc-prose blockquote {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

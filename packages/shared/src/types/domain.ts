@@ -116,6 +116,36 @@ export interface DocumentExportArtifact {
   exportedAt: TimestampISO;
 }
 
+export interface DocumentQualityIssue {
+  sectionId: string;
+  sectionHeading: string;
+  severity: 'low' | 'medium' | 'high';
+  dimension: string;
+  description: string;
+  suggestedFix: string;
+}
+
+export interface DocumentQualityReview {
+  overallScore: number;
+  grade: 'Sangat Baik' | 'Baik' | 'Perlu Perbaikan';
+  dimensions: {
+    completeness: number;
+    consistency: number;
+    alignmentWithObjectives: number;
+    assessmentValidity: number;
+    cognitiveDepth: number;
+    logicalAccuracy: number;
+    questionQuality: number;
+    answerKeyAccuracy: number;
+    timeAllocationConsistency: number;
+  };
+  strengths: string[];
+  unverifiedClaims: string[];
+  issues: DocumentQualityIssue[];
+  reviewedAt: TimestampISO;
+  modelUsed: string;
+}
+
 // 4. documents
 export interface TeachingDocument extends BaseEntity {
   moduleType: GeneratorModuleId;
@@ -136,6 +166,7 @@ export interface TeachingDocument extends BaseEntity {
   isFavorite: boolean;
   exports: Partial<Record<ExportFormat, DocumentExportArtifact>>;
   referenceIds: string[];
+  qualityReview?: DocumentQualityReview;
   status: DocumentStatus;
 }
 
@@ -230,9 +261,16 @@ export interface CurriculumReference extends BaseEntity {
 }
 
 // 12. uploadedReferences
+export type ReferenceProvenance =
+  | 'user_material'
+  | 'official_reference'
+  | 'ai_generated'
+  | 'unverified';
+
 export interface UploadedReference extends BaseEntity {
   fileName: string;
   category?: string;
+  provenance?: ReferenceProvenance;
   mimeType: string;
   sizeBytes: number;
   storagePath: string;

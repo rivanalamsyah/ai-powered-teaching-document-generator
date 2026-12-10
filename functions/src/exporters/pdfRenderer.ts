@@ -117,6 +117,7 @@ export async function renderPdfBuffer(model: NormalizedDocumentModel): Promise<B
       content.push({
         table: {
           headerRows: 1,
+          dontBreakRows: true,
           widths: Array(colCount).fill('*'),
           body: [
             section.table.headers.map((h) => ({ text: h, bold: true, fillColor: '#EFF6FF', color: '#1E3A8A', fontSize: 9 })),

@@ -12,6 +12,7 @@ import Highlight from '@tiptap/extension-highlight';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
+import LinkExtension from '@tiptap/extension-link';
 import {
   AlignCenter,
   AlignLeft,
@@ -109,6 +110,7 @@ export function SmartDocumentEditor({
       StarterKit,
       Underline,
       Highlight,
+      LinkExtension.configure({ openOnClick: false }),
       CustomImage,
       PageBreak,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),

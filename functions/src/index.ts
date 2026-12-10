@@ -20,6 +20,7 @@ import {
   adminUpdateUserAccount,
 } from './engine/adminService.js';
 import { runDocumentExport } from './exporters/exportService.js';
+import { runDocumentQualityReview } from './quality-engine/qualityReviewer.js';
 
 export const healthCheck = onCall({ region: FUNCTION_REGION }, async () => {
   return {
@@ -157,6 +158,24 @@ export const regenerateSingleQuestion = onCall(
     return runRegenerateSingleQuestion({
       ctx,
       rawInput: request.data,
+      geminiApiKey: GEMINI_API_KEY.value(),
+    });
+  },
+);
+
+export const reviewDocumentQuality = onCall(
+  {
+    region: FUNCTION_REGION,
+    secrets: [GEMINI_API_KEY],
+    timeoutSeconds: 90,
+    memory: '512MiB',
+  },
+  async (request) => {
+    const ctx = await requireAuthenticatedUser(request);
+    const documentId = typeof request.data?.documentId === 'string' ? request.data.documentId : '';
+    return runDocumentQualityReview({
+      ctx,
+      documentId,
       geminiApiKey: GEMINI_API_KEY.value(),
     });
   },

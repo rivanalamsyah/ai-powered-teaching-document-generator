@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Copy,
   Download,
   Eye,
@@ -14,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sparkles,
   Table2,
 } from 'lucide-react';
@@ -74,6 +77,7 @@ export function DocumentEditorPage() {
   const [regenOpen, setRegenOpen] = useState(false);
   const [regenSectionId, setRegenSectionId] = useState('');
   const [regenInstruction, setRegenInstruction] = useState('');
+  const [qualityOpen, setQualityOpen] = useState(false);
 
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [selectedText, setSelectedText] = useState('');
@@ -224,6 +228,17 @@ export function DocumentEditorPage() {
     },
   });
 
+  const qualityReviewMutation = useMutation({
+    mutationFn: () => documentService.reviewDocumentQuality(documentId!),
+    onSuccess: (review) => {
+      toast.success(`Review Mutu AI selesai: Skor ${review.overallScore}/100 (${review.grade})`);
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : 'Gagal menjalankan AI Quality Review.');
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -331,6 +346,11 @@ export function DocumentEditorPage() {
             >
               <Copy className="h-4 w-4" />
               Duplikasi
+            </Button>
+
+            <Button variant="outline" onClick={() => setQualityOpen(true)}>
+              <ShieldCheck className="h-4 w-4 text-primary" />
+              Review Mutu AI{docData.qualityReview ? ` (${docData.qualityReview.overallScore})` : ''}
             </Button>
 
             <Button variant="outline" onClick={() => setExportOpen(true)}>
@@ -503,6 +523,129 @@ export function DocumentEditorPage() {
               ))
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Quality Review Dialog */}
+      <Dialog open={qualityOpen} onOpenChange={setQualityOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-primary" />
+              AI Educational Quality Reviewer (9 Dimensi Mutu)
+            </DialogTitle>
+            <DialogDescription>
+              Audit otomatis kelengkapan konten, keselarasan tujuan, asesmen, tingkat kognitif, kunci jawaban, dan klaim yang perlu diverifikasi guru.
+            </DialogDescription>
+          </DialogHeader>
+
+          {!docData.qualityReview ? (
+            <div className="py-6 text-center space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Dokumen ini belum ditinjau oleh AI Quality Reviewer.
+              </p>
+              <Button
+                onClick={() => qualityReviewMutation.mutate()}
+                disabled={qualityReviewMutation.isPending}
+              >
+                {qualityReviewMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                Jalankan Audit Mutu AI Sekarang
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center justify-between rounded-xl border border-border bg-secondary/40 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Predikat Mutu: {docData.qualityReview.grade}
+                  </p>
+                  <p className="text-muted-foreground">
+                    Ditinjau dengan {docData.qualityReview.modelUsed} •{' '}
+                    {new Date(docData.qualityReview.reviewedAt).toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-3xl font-bold text-primary">{docData.qualityReview.overallScore}</p>
+                  <p className="text-[10px] text-muted-foreground">dari 100</p>
+                </div>
+              </div>
+
+              {docData.qualityReview.unverifiedClaims.length > 0 && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1">
+                  <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Perlu Verifikasi Guru ({docData.qualityReview.unverifiedClaims.length})
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
+                    {docData.qualityReview.unverifiedClaims.map((c, i) => (
+                      <li key={i}>{c}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {docData.qualityReview.strengths.length > 0 && (
+                <div className="space-y-1">
+                  <p className="font-semibold text-foreground flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Kekuatan Dokumen
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
+                    {docData.qualityReview.strengths.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {docData.qualityReview.issues.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-semibold text-foreground">Rekomendasi Perbaikan ({docData.qualityReview.issues.length})</p>
+                  {docData.qualityReview.issues.map((issue, idx) => (
+                    <div key={idx} className="rounded-lg border border-border p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{issue.sectionHeading}</span>
+                        <Badge variant={issue.severity === 'high' ? 'destructive' : 'warning'}>
+                          {issue.severity}
+                        </Badge>
+                      </div>
+                      <p className="text-muted-foreground">{issue.description}</p>
+                      <p className="text-foreground"><strong>Saran:</strong> {issue.suggestedFix}</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          setQualityOpen(false);
+                          setRegenSectionId(issue.sectionId);
+                          setRegenInstruction(issue.suggestedFix);
+                          setRegenOpen(true);
+                        }}
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Perbaiki Bagian Ini dengan AI
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  onClick={() => qualityReviewMutation.mutate()}
+                  disabled={qualityReviewMutation.isPending}
+                >
+                  {qualityReviewMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Tinjau Ulang
+                </Button>
+                <Button onClick={() => setQualityOpen(false)}>Tutup</Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

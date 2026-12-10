@@ -78,6 +78,7 @@ import { renderPptxBuffer } from '../../../functions/lib/exporters/pptxRenderer.
 import { recordExportMetrics } from '../../../functions/lib/middleware/security.js';
 import { createAIProvider } from '../../../functions/lib/ai/geminiProvider.js';
 import { getAIConfigForModule } from '../../../functions/lib/ai/configService.js';
+import { runDocumentQualityReview } from '../../../functions/lib/quality-engine/qualityReviewer.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const ALLOWED_ORIGINS = (
@@ -360,6 +361,16 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, await runRegenerateDocumentSection({ ctx, rawInput: body, geminiApiKey: geminiKey }));
       case 'regenerateSingleQuestion':
         return sendJson(res, 200, await runRegenerateSingleQuestion({ ctx, rawInput: body, geminiApiKey: geminiKey }));
+      case 'reviewDocumentQuality':
+        return sendJson(
+          res,
+          200,
+          await runDocumentQualityReview({
+            ctx,
+            documentId: String(body.documentId ?? ''),
+            geminiApiKey: geminiKey,
+          }),
+        );
       case 'deleteUserAccount':
         return sendJson(
           res,

@@ -232,6 +232,7 @@ export interface CurriculumReference extends BaseEntity {
 // 12. uploadedReferences
 export interface UploadedReference extends BaseEntity {
   fileName: string;
+  category?: string;
   mimeType: string;
   sizeBytes: number;
   storagePath: string;

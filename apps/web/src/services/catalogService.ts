@@ -13,7 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { deleteObject, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import type {
   AssistantChatInput,
   CurriculumReference,
@@ -154,19 +154,42 @@ export const catalogService = {
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UploadedReference, 'id'>) }));
   },
 
-  async uploadAndProcessReference(ownerId: string, file: File): Promise<{ referenceId: string }> {
+  async uploadAndProcessReference(
+    ownerId: string,
+    file: File,
+    category = 'Kurikulum & CP',
+  ): Promise<{ referenceId: string }> {
     const allowed = [
       'application/pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'text/plain',
       'text/markdown',
     ];
-    if (!allowed.includes(file.type) && !file.name.endsWith('.md') && !file.name.endsWith('.txt')) {
-      throw new Error('Format file tidak didukung. Gunakan PDF, DOCX, TXT, atau MD.');
+    const lowerName = file.name.toLowerCase();
+    const extOk =
+      lowerName.endsWith('.pdf') ||
+      lowerName.endsWith('.docx') ||
+      lowerName.endsWith('.xlsx') ||
+      lowerName.endsWith('.txt') ||
+      lowerName.endsWith('.md');
+
+    if (!allowed.includes(file.type) && !extOk) {
+      throw new Error('Format file tidak didukung. Gunakan PDF, DOCX, XLSX, TXT, atau MD.');
     }
     if (file.size > 10 * 1024 * 1024) {
       throw new Error('Ukuran file maksimal 10 MB.');
     }
+
+    const resolvedMime =
+      file.type ||
+      (lowerName.endsWith('.xlsx')
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : lowerName.endsWith('.docx')
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : lowerName.endsWith('.pdf')
+            ? 'application/pdf'
+            : 'text/plain');
 
     const now = new Date().toISOString();
     const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
@@ -176,7 +199,8 @@ export const catalogService = {
       ownerId,
       createdBy: ownerId,
       fileName: file.name,
-      mimeType: file.type || 'text/plain',
+      category,
+      mimeType: resolvedMime,
       sizeBytes: file.size,
       storagePath,
       extractedText: '',
@@ -190,7 +214,7 @@ export const catalogService = {
     });
 
     await uploadBytes(ref(storage, storagePath), file, {
-      contentType: file.type || 'text/plain',
+      contentType: resolvedMime,
     });
 
     const processFn = httpsCallable<{ referenceId: string }, { referenceId: string; status: string }>(
@@ -199,6 +223,18 @@ export const catalogService = {
     );
     await processFn({ referenceId: refDoc.id });
     return { referenceId: refDoc.id };
+  },
+
+  async renameReference(referenceId: string, fileName: string, category?: string): Promise<void> {
+    await updateDoc(doc(db, 'uploadedReferences', referenceId), {
+      fileName: fileName.trim(),
+      ...(category ? { category } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+  },
+
+  async getReferenceDownloadUrl(storagePath: string): Promise<string> {
+    return getDownloadURL(ref(storage, storagePath));
   },
 
   async deleteReference(item: UploadedReference): Promise<void> {

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { LayoutTemplate, Plus, Star } from 'lucide-react';
+import { LayoutTemplate, Plus, Search, Star } from 'lucide-react';
 import {
   GENERATOR_MODULES,
   MODULE_MAP,
@@ -26,12 +26,25 @@ import {
 } from '@/components/ui/dialog';
 import { Input, Label, Select, Textarea } from '@/components/ui/input';
 
+const TEMPLATE_GROUPS: Array<{ id: string; label: string; moduleIds?: GeneratorModuleId[] }> = [
+  { id: 'all', label: 'Semua Template' },
+  { id: 'modul-ajar', label: 'Modul Ajar', moduleIds: ['modul-ajar'] },
+  { id: 'rpp', label: 'RPP', moduleIds: ['rpp'] },
+  { id: 'lkpd', label: 'LKPD', moduleIds: ['lkpd'] },
+  { id: 'soal', label: 'Soal & Asesmen', moduleIds: ['assessment', 'question-bank', 'quiz', 'hots-questions'] },
+  { id: 'rubrik', label: 'Rubrik', moduleIds: ['rubric'] },
+  { id: 'materi', label: 'Materi & Bahan Ajar', moduleIds: ['teaching-materials'] },
+  { id: 'prota', label: 'Prota & Promes', moduleIds: ['prota-promes', 'academic-planner'] },
+  { id: 'laporan', label: 'Laporan & Jurnal', moduleIds: ['student-report', 'teaching-journal', 'remedial-enrichment'] },
+];
+
 export function TemplatesPage() {
   const { firebaseUser, userSettings, setUserSettings } = useAuthStore();
   const uid = firebaseUser?.uid;
   const queryClient = useQueryClient();
 
-  const [moduleFilter, setModuleFilter] = useState<string>('all');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -67,11 +80,11 @@ export function TemplatesPage() {
         description: newDesc.trim(),
         educationLevelCode: newLevel,
         defaultValues: {},
-        structurePreset: ['Identitas', 'Komponen Inti', 'Asesmen'],
+        structurePreset: ['Identitas', 'Komponen Inti', 'Asesmen', 'Lampiran'],
         tags: [MODULE_MAP[newModule].shortName, 'Kustom'],
       }),
     onSuccess: () => {
-      toast.success('Template kustom berhasil disimpan.');
+      toast.success('Template kustom berhasil disimpan ke Firestore.');
       setCreateOpen(false);
       setNewName('');
       setNewDesc('');
@@ -79,13 +92,25 @@ export function TemplatesPage() {
     },
   });
 
-  const filtered = templates.filter((t) => moduleFilter === 'all' || t.moduleType === moduleFilter);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const activeGroup = TEMPLATE_GROUPS.find((g) => g.id === groupFilter);
+    return templates.filter((t) => {
+      const groupOk = !activeGroup?.moduleIds || activeGroup.moduleIds.includes(t.moduleType);
+      const qOk =
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.tags.some((tag) => tag.toLowerCase().includes(q));
+      return groupOk && qOk;
+    });
+  }, [groupFilter, search, templates]);
 
   return (
     <div>
       <PageHeader
         title="Perpustakaan Template Dokumen"
-        description="Gunakan template siap pakai atau simpan template kustom Anda sendiri untuk mempercepat penyusunan dokumen."
+        description="Template siap pakai untuk Modul Ajar, RPP, LKPD, Soal, Rubrik, Materi, Prota & Promes, serta Laporan Siswa."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -94,13 +119,29 @@ export function TemplatesPage() {
         }
       />
 
-      <div className="mb-6 max-w-xs">
-        <Select value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
-          <option value="all">Semua Jenis Modul</option>
-          {GENERATOR_MODULES.map((m) => (
-            <option key={m.id} value={m.id}>{m.name}</option>
+      {/* Category Pills + Search */}
+      <div className="flex flex-col gap-3 mb-6">
+        <div className="flex flex-wrap gap-1.5">
+          {TEMPLATE_GROUPS.map((g) => (
+            <Button
+              key={g.id}
+              size="sm"
+              variant={groupFilter === g.id ? 'default' : 'outline'}
+              onClick={() => setGroupFilter(g.id)}
+            >
+              {g.label}
+            </Button>
           ))}
-        </Select>
+        </div>
+        <div className="relative max-w-sm">
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari template berdasarkan nama atau tag..."
+            className="pl-9"
+          />
+        </div>
       </div>
 
       {isLoading ? (
@@ -113,8 +154,8 @@ export function TemplatesPage() {
         <EmptyState
           icon={<LayoutTemplate className="h-6 w-6" />}
           title="Belum ada template di kategori ini"
-          description="Jalankan script seed Firestore untuk mengisi template standar atau buat template kustom Anda sendiri."
-          action={<Button onClick={() => setCreateOpen(true)}>Buat Template Pertama</Button>}
+          description="Jalankan script seed Firestore (npm run seed) untuk mengisi template standar atau buat template kustom Anda sendiri."
+          action={<Button onClick={() => setCreateOpen(true)}>Buat Template Kustom</Button>}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -122,7 +163,7 @@ export function TemplatesPage() {
             const isFav = favoriteIds.has(tpl.id);
             return (
               <Card key={tpl.id} className="flex flex-col justify-between">
-                <CardHeader>
+                <CardHeader className="pb-2">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <Badge variant="secondary">{MODULE_MAP[tpl.moduleType]?.shortName || tpl.moduleType}</Badge>
                     <button
@@ -138,6 +179,12 @@ export function TemplatesPage() {
                   <CardDescription>{tpl.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
+                  {tpl.structurePreset.length > 0 && (
+                    <div className="text-[11px] text-muted-foreground">
+                      <span className="font-medium text-foreground">Struktur: </span>
+                      {tpl.structurePreset.join(' → ')}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-1">
                     {tpl.tags.map((tag) => (
                       <Badge key={tag} variant="outline" className="text-[10px]">

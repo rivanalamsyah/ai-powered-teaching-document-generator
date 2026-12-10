@@ -1,4 +1,5 @@
 import { HttpsError } from 'firebase-functions/v2/https';
+import ExcelJS from 'exceljs';
 import mammoth from 'mammoth';
 import pdfParse from 'pdf-parse';
 import { z } from 'zod';
@@ -50,6 +51,31 @@ export async function processReferenceDocumentEngine(params: {
       const parsed = await mammoth.extractRawText({ buffer });
       extractedText = parsed.value ?? '';
       pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+    } else if (
+      data.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      data.fileName.toLowerCase().endsWith('.xlsx')
+    ) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+      const sheetTexts: string[] = [];
+      workbook.eachSheet((sheet) => {
+        const rows: string[] = [];
+        sheet.eachRow((row) => {
+          const vals = row.values;
+          if (Array.isArray(vals)) {
+            const cells = vals
+              .slice(1)
+              .map((v) => (v === null || v === undefined ? '' : String(v)))
+              .filter(Boolean);
+            if (cells.length > 0) rows.push(cells.join(' | '));
+          }
+        });
+        if (rows.length > 0) {
+          sheetTexts.push(`[Sheet: ${sheet.name}]\n${rows.join('\n')}`);
+        }
+      });
+      extractedText = sheetTexts.join('\n\n');
+      pageCount = Math.max(1, workbook.worksheets.length);
     } else {
       extractedText = buffer.toString('utf-8');
       pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));

@@ -32,6 +32,7 @@ import {
 import { useAuthStore } from '@/stores/authStore';
 import { documentService } from '@/services/documentService';
 import { downloadBase64File } from '@/services/backendClient';
+import { sanitizeDocumentHtml } from '@/lib/sanitize';
 import { SmartDocumentEditor } from '@/components/editor/SmartDocumentEditor';
 import { RubricInteractiveEditor } from '@/components/editor/RubricInteractiveEditor';
 import { Button } from '@/components/ui/button';
@@ -427,7 +428,7 @@ export function DocumentEditorPage() {
               Cetak / Print PDF Browser
             </Button>
           </div>
-          <article className="edudoc-prose" dangerouslySetInnerHTML={{ __html: htmlContent }} />
+          <article className="edudoc-prose" dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(htmlContent) }} />
         </div>
       )}
 
@@ -441,7 +442,7 @@ export function DocumentEditorPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border border-border bg-white dark:bg-muted/20 p-4 max-h-48 overflow-y-auto mb-3 text-xs">
-            <article className="edudoc-prose scale-[0.95] origin-top-left" dangerouslySetInnerHTML={{ __html: htmlContent }} />
+            <article className="edudoc-prose scale-[0.95] origin-top-left" dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(htmlContent) }} />
           </div>
           {['assessment', 'question-bank', 'quiz', 'hots-questions'].includes(docData.moduleType) && (
             <div className="space-y-1.5 mb-3">

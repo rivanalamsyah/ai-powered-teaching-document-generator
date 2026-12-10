@@ -83,7 +83,7 @@ import { runDocumentQualityReview } from '../../../functions/lib/quality-engine/
 const PORT = Number(process.env.PORT || 8787);
 const ALLOWED_ORIGINS = (
   process.env.CORS_ORIGIN ||
-  'http://localhost:5173,http://127.0.0.1:5173,https://ajarinai.web.app,https://ajarinai.firebaseapp.com'
+  'http://localhost:5173,http://127.0.0.1:5173,https://bahanajarai.web.app,https://bahanajarai.firebaseapp.com,https://ajarinai.web.app,https://ajarinai.firebaseapp.com'
 )
   .split(',')
   .map((s) => s.trim());
@@ -98,13 +98,14 @@ const MIME_MAP: Record<ExportFormat, string> = {
 
 function setCorsHeaders(req: IncomingMessage, res: ServerResponse) {
   const origin = req.headers.origin || '';
-  if (ALLOWED_ORIGINS.includes(origin) || ALLOWED_ORIGINS.includes('*')) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', ALLOWED_ORIGINS[0] || '*');
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
 }
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown) {

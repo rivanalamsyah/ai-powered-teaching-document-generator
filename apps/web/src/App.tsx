@@ -1,0 +1,86 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
+import { Loader2 } from 'lucide-react';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { AuthProvider, ProtectedRoute } from '@/components/auth/AuthProvider';
+import { AppShell } from '@/components/layout/AppShell';
+import { LoginPage } from '@/pages/auth/LoginPage';
+import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
+
+// Lazy-loaded feature pages for optimal bundle splitting
+const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const GeneratorsHubPage = lazy(() => import('@/pages/generators/GeneratorsHubPage').then((m) => ({ default: m.GeneratorsHubPage })));
+const ModuleGeneratorPage = lazy(() => import('@/pages/generators/ModuleGeneratorPage').then((m) => ({ default: m.ModuleGeneratorPage })));
+const DocumentsPage = lazy(() => import('@/pages/documents/DocumentsPage').then((m) => ({ default: m.DocumentsPage })));
+const DocumentEditorPage = lazy(() => import('@/pages/documents/DocumentEditorPage').then((m) => ({ default: m.DocumentEditorPage })));
+const TemplatesPage = lazy(() => import('@/pages/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
+const ReferencesPage = lazy(() => import('@/pages/references/ReferencesPage').then((m) => ({ default: m.ReferencesPage })));
+const TeachingAssistantPage = lazy(() => import('@/pages/assistant/TeachingAssistantPage').then((m) => ({ default: m.TeachingAssistantPage })));
+const HistoryPage = lazy(() => import('@/pages/history/HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const ProfileAndSettingsPage = lazy(() => import('@/pages/settings/ProfileAndSettingsPage').then((m) => ({ default: m.ProfileAndSettingsPage })));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+function PageLoader() {
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                {/* Public Auth Routes */}
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+
+                {/* Protected Workspace Routes */}
+                <Route
+                  element={
+                    <ProtectedRoute>
+                      <AppShell />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/generators" element={<GeneratorsHubPage />} />
+                  <Route path="/generators/:moduleId" element={<ModuleGeneratorPage />} />
+                  <Route path="/documents" element={<DocumentsPage />} />
+                  <Route path="/documents/:documentId" element={<DocumentEditorPage />} />
+                  <Route path="/templates" element={<TemplatesPage />} />
+                  <Route path="/references" element={<ReferencesPage />} />
+                  <Route path="/assistant" element={<TeachingAssistantPage />} />
+                  <Route path="/history" element={<HistoryPage />} />
+                  <Route path="/settings" element={<ProfileAndSettingsPage />} />
+                </Route>
+
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+          <Toaster position="top-right" richColors />
+        </AuthProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  );
+}

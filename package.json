@@ -1,0 +1,26 @@
+{
+  "name": "edudoc-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EduDoc AI — AI-Powered Teaching Document Generator Platform",
+  "workspaces": [
+    "packages/shared",
+    "apps/web",
+    "functions"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "dev:functions": "npm run build:watch --workspace=functions",
+    "build:shared": "npm run build --workspace=packages/shared",
+    "build:web": "npm run build --workspace=apps/web",
+    "build:functions": "npm run build --workspace=functions",
+    "build": "npm run build:shared && npm run build:web && npm run build:functions",
+    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=functions",
+    "test": "npm run test --workspace=packages/shared && npm run test --workspace=apps/web && npm run test --workspace=functions",
+    "emulators": "firebase emulators:start",
+    "seed": "npm run seed --workspace=functions"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

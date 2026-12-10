@@ -1,0 +1,402 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  ArrowLeft,
+  Download,
+  Eye,
+  History,
+  Loader2,
+  PenTool,
+  Printer,
+  RotateCcw,
+  Save,
+  Sparkles,
+} from 'lucide-react';
+import {
+  MODULE_MAP,
+  type DocumentStatus,
+  type ExportFormat,
+} from '@edudoc/shared';
+import { useAuthStore } from '@/stores/authStore';
+import { documentService } from '@/services/documentService';
+import { SmartDocumentEditor } from '@/components/editor/SmartDocumentEditor';
+import { Button } from '@/components/ui/button';
+import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import { Badge, Skeleton } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+const ALL_EXPORTS: Array<{ format: ExportFormat; label: string; desc: string }> = [
+  { format: 'docx', label: 'Microsoft Word (.docx)', desc: 'Lengkap dengan cover, tabel, header, footer & nomor halaman' },
+  { format: 'pdf', label: 'PDF Siap Cetak (.pdf)', desc: 'Format A4 profesional siap cetak dan dibagikan' },
+  { format: 'xlsx', label: 'Microsoft Excel (.xlsx)', desc: 'Multi-sheet terstruktur untuk tabel, kisi-kisi, rubrik & prota/promes' },
+  { format: 'pptx', label: 'PowerPoint (.pptx)', desc: 'Slide presentasi 16:9 otomatis siap mengajar di kelas' },
+  { format: 'html', label: 'Dokumen Web (.html)', desc: 'File HTML mandiri yang ringan untuk LMS / browser' },
+];
+
+export function DocumentEditorPage() {
+  const { documentId } = useParams<{ documentId: string }>();
+  const uid = useAuthStore((s) => s.firebaseUser?.uid);
+  const queryClient = useQueryClient();
+
+  const [title, setTitle] = useState('');
+  const [htmlContent, setHtmlContent] = useState('');
+  const [status, setStatus] = useState<DocumentStatus>('draft');
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [selectedText, setSelectedText] = useState('');
+  const [aiAction, setAiAction] = useState<'rewrite' | 'expand' | 'simplify' | 'formalize' | 'create_questions'>('rewrite');
+  const [aiResult, setAiResult] = useState('');
+
+  const { data: docData, isLoading } = useQuery({
+    queryKey: ['document', documentId],
+    queryFn: () => documentService.getDocumentById(documentId!),
+    enabled: Boolean(documentId),
+  });
+
+  const { data: versions = [] } = useQuery({
+    queryKey: ['documentVersions', documentId, uid],
+    queryFn: () => documentService.listVersions(documentId!, uid!),
+    enabled: Boolean(documentId) && Boolean(uid) && historyOpen,
+  });
+
+  useEffect(() => {
+    if (docData) {
+      setTitle(docData.title);
+      setHtmlContent(docData.htmlContent);
+      setStatus(docData.status);
+    }
+  }, [docData]);
+
+  const saveMutation = useMutation({
+    mutationFn: async (createSnapshot: boolean) => {
+      if (!docData || !uid) return;
+      const nextVer = await documentService.saveDocumentContent({
+        documentId: docData.id,
+        ownerId: uid,
+        title,
+        htmlContent,
+        currentVersion: docData.currentVersion,
+        createVersionSnapshot: createSnapshot,
+        changeNote: createSnapshot ? `Disimpan manual v${docData.currentVersion + 1}` : undefined,
+      });
+      await documentService.updateDocumentMeta(docData.id, { status });
+      return nextVer;
+    },
+    onSuccess: (nextVer) => {
+      toast.success(`Dokumen disimpan (v${nextVer ?? docData?.currentVersion}).`);
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+      queryClient.invalidateQueries({ queryKey: ['documentVersions', documentId] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan dokumen.');
+    },
+  });
+
+  const handleExport = async (format: ExportFormat) => {
+    if (!docData) return;
+    setExportingFormat(format);
+    try {
+      const res = await documentService.exportDocument(docData.id, format);
+      toast.success(`File ${res.fileName} berhasil dibuat!`);
+      queryClient.invalidateQueries({ queryKey: ['document', documentId] });
+      window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `Gagal mengekspor ke ${format.toUpperCase()}.`);
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const refineMutation = useMutation({
+    mutationFn: () =>
+      documentService.refineText({
+        documentId: documentId!,
+        selectedText,
+        action: aiAction,
+        language: docData?.language || 'id',
+      }),
+    onSuccess: (res) => {
+      setAiResult(res.refinedText);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : 'Gagal menyempurnakan teks dengan AI.');
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-12 w-2/3" />
+        <Skeleton className="h-[520px] w-full" />
+      </div>
+    );
+  }
+
+  if (!docData) {
+    return (
+      <div className="text-center py-16 space-y-3">
+        <p className="text-lg font-semibold">Dokumen tidak ditemukan.</p>
+        <Button asChild>
+          <Link to="/documents">Kembali ke Dokumen Saya</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const modDef = MODULE_MAP[docData.moduleType];
+
+  return (
+    <div className="space-y-5">
+      {/* Top Action Bar */}
+      <div className="flex flex-col gap-3 border-b border-border pb-4 no-print">
+        <div className="flex items-center justify-between gap-2">
+          <Link to="/documents" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Dokumen Saya
+          </Link>
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary">{modDef?.shortName || docData.moduleType}</Badge>
+            <Badge variant="outline">v{docData.currentVersion}</Badge>
+          </div>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="text-lg font-semibold flex-1 h-11"
+            aria-label="Judul Dokumen"
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as DocumentStatus)}
+              className="w-32 h-10"
+            >
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="archived">Archived</option>
+            </Select>
+
+            <Button
+              variant="outline"
+              onClick={() => setViewMode(viewMode === 'edit' ? 'preview' : 'edit')}
+            >
+              {viewMode === 'edit' ? (
+                <>
+                  <Eye className="h-4 w-4" /> Pratinjau
+                </>
+              ) : (
+                <>
+                  <PenTool className="h-4 w-4" /> Edit
+                </>
+              )}
+            </Button>
+
+            <Button variant="outline" onClick={() => setHistoryOpen(true)}>
+              <History className="h-4 w-4" />
+              Versi
+            </Button>
+
+            <Button variant="outline" onClick={() => setExportOpen(true)}>
+              <Download className="h-4 w-4" />
+              Ekspor
+            </Button>
+
+            <Button onClick={() => saveMutation.mutate(true)} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Simpan
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Editor or Print-Ready HTML Preview */}
+      {viewMode === 'edit' ? (
+        <SmartDocumentEditor
+          content={htmlContent}
+          onChange={setHtmlContent}
+          onRequestAIRefine={(txt) => {
+            setSelectedText(txt);
+            setAiResult('');
+            setAiDialogOpen(true);
+          }}
+        />
+      ) : (
+        <div className="rounded-xl border border-border bg-white dark:bg-card p-8 sm:p-12 shadow-xs max-w-4xl mx-auto">
+          <div className="flex justify-end mb-4 no-print">
+            <Button variant="outline" size="sm" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              Cetak / Print PDF Browser
+            </Button>
+          </div>
+          <article className="edudoc-prose" dangerouslySetInnerHTML={{ __html: htmlContent }} />
+        </div>
+      )}
+
+      {/* Export Dialog */}
+      <Dialog open={exportOpen} onOpenChange={setExportOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ekspor Dokumen</DialogTitle>
+            <DialogDescription>
+              Pilih format dokumen. File akan dirender di server dan disimpan aman di Firebase Storage Anda.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2.5">
+            {ALL_EXPORTS.map((item) => {
+              const existing = docData.exports?.[item.format];
+              const isBusy = exportingFormat === item.format;
+              return (
+                <div
+                  key={item.format}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{item.label}</p>
+                    <p className="text-xs text-muted-foreground">{item.desc}</p>
+                    {existing && (
+                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        Terakhir diekspor: {(existing.sizeBytes / 1024).toFixed(1)} KB
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => handleExport(item.format)}
+                    disabled={exportingFormat !== null}
+                  >
+                    {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                    {isBusy ? 'Merender...' : 'Unduh'}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Version History Dialog */}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Riwayat Versi Dokumen</DialogTitle>
+            <DialogDescription>Pulihkan versi sebelumnya kapan saja tanpa kehilangan pekerjaan Anda.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 max-h-80 overflow-y-auto">
+            {versions.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-4 text-center">Belum ada riwayat versi tersimpan.</p>
+            ) : (
+              versions.map((v) => (
+                <div key={v.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">Versi {v.versionNumber}</p>
+                    <p className="text-xs text-muted-foreground truncate">{v.changeNote}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {new Date(v.createdAt).toLocaleString('id-ID')}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setTitle(v.title);
+                      setHtmlContent(v.htmlContent);
+                      setHistoryOpen(false);
+                      toast.success(`Versi ${v.versionNumber} dimuat ke editor. Klik Simpan untuk menerapkan.`);
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Pulihkan
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Inline Refine Dialog */}
+      <Dialog open={aiDialogOpen} onOpenChange={setAiDialogOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Sempurnakan Bagian Teks dengan AI
+            </DialogTitle>
+            <DialogDescription>
+              Tempel atau pilih paragraf dari dokumen untuk ditulis ulang, diperluas, atau disederhanakan.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Aksi AI</Label>
+              <Select
+                value={aiAction}
+                onChange={(e) => setAiAction(e.target.value as typeof aiAction)}
+              >
+                <option value="rewrite">Tulis Ulang Lebih Jelas</option>
+                <option value="expand">Perluas & Tambah Contoh Kontekstual</option>
+                <option value="simplify">Sederhanakan Bahasa untuk Siswa</option>
+                <option value="formalize">Ubah ke Bahasa Formal Akademis</option>
+                <option value="create_questions">Buat 3 Pertanyaan Latihan dari Teks Ini</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Teks yang Dipilih</Label>
+              <Textarea
+                rows={4}
+                value={selectedText}
+                onChange={(e) => setSelectedText(e.target.value)}
+                placeholder="Blok teks di editor sebelum menekan tombol AI, atau tempel di sini..."
+              />
+            </div>
+            {aiResult && (
+              <div className="space-y-1.5">
+                <Label>Hasil Penyempurnaan AI</Label>
+                <Textarea rows={5} value={aiResult} onChange={(e) => setAiResult(e.target.value)} />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAiDialogOpen(false)}>Tutup</Button>
+            {aiResult ? (
+              <Button
+                onClick={() => {
+                  setHtmlContent((prev) => `${prev}\n<p>${aiResult.replace(/\n/g, '<br />')}</p>`);
+                  setAiDialogOpen(false);
+                  toast.success('Hasil AI ditambahkan ke dokumen.');
+                }}
+              >
+                Tambahkan ke Dokumen
+              </Button>
+            ) : (
+              <Button
+                disabled={selectedText.trim().length < 5 || refineMutation.isPending}
+                onClick={() => refineMutation.mutate()}
+              >
+                {refineMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Proses dengan Gemini AI
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

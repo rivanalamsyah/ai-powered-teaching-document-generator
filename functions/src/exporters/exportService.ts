@@ -139,7 +139,8 @@ export async function runDocumentExport(params: {
   }
 
   const docData = snap.data() as TeachingDocument;
-  if (docData.ownerId !== params.ctx.uid && params.ctx.role !== 'admin') {
+  // STRICT PRIVACY: Only the document owner may export their private document
+  if (docData.ownerId !== params.ctx.uid) {
     throw new HttpsError('permission-denied', 'Anda tidak memiliki izin mengekspor dokumen ini.');
   }
 

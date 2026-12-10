@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
-import { AuthProvider, ProtectedRoute, PublicOnlyRoute } from '@/components/auth/AuthProvider';
+import { AdminRoute, AuthProvider, ProtectedRoute, PublicOnlyRoute } from '@/components/auth/AuthProvider';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
@@ -26,6 +26,7 @@ const ReferencesPage = lazy(() => import('@/pages/references/ReferencesPage').th
 const TeachingAssistantPage = lazy(() => import('@/pages/assistant/TeachingAssistantPage').then((m) => ({ default: m.TeachingAssistantPage })));
 const HistoryPage = lazy(() => import('@/pages/history/HistoryPage').then((m) => ({ default: m.HistoryPage })));
 const ProfileAndSettingsPage = lazy(() => import('@/pages/settings/ProfileAndSettingsPage').then((m) => ({ default: m.ProfileAndSettingsPage })));
+const AdminPanelPage = lazy(() => import('@/pages/admin/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -81,6 +82,14 @@ export function App() {
                   <Route path="/assistant" element={<TeachingAssistantPage />} />
                   <Route path="/history" element={<HistoryPage />} />
                   <Route path="/settings" element={<ProfileAndSettingsPage />} />
+                  <Route
+                    path="/admin"
+                    element={
+                      <AdminRoute>
+                        <AdminPanelPage />
+                      </AdminRoute>
+                    }
+                  />
                 </Route>
 
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />

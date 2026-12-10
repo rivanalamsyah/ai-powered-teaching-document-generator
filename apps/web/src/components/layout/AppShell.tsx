@@ -19,6 +19,7 @@ import {
   Moon,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   User,
@@ -129,6 +130,23 @@ export function AppShell() {
       </nav>
 
       <div className="border-t border-border p-3 space-y-1">
+        {userRecord?.role === 'admin' && (
+          <NavLink
+            to="/admin"
+            onClick={() => setMobileMenuOpen(false)}
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-primary hover:bg-accent',
+              )
+            }
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>Admin Panel</span>
+          </NavLink>
+        )}
         <NavLink
           to="/settings"
           onClick={() => setMobileMenuOpen(false)}

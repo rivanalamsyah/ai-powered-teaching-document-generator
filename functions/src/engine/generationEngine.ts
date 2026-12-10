@@ -89,10 +89,25 @@ export async function runDocumentGenerationEngine(params: {
     const aiConfig = await getAIConfigForModule(moduleType);
     const aiProvider = createAIProvider(params.geminiApiKey);
 
+    // Load dynamic admin prompt override from Firestore promptTemplates if active
+    let dynamicOverride: { roleInstruction?: string; pedagogicalGuidelines?: string } | null = null;
+    try {
+      const ptSnap = await adminDb.collection('promptTemplates').doc(moduleType).get();
+      if (ptSnap.exists && ptSnap.data()?.isActive !== false) {
+        dynamicOverride = {
+          roleInstruction: ptSnap.data()?.roleInstruction,
+          pedagogicalGuidelines: ptSnap.data()?.pedagogicalGuidelines,
+        };
+      }
+    } catch {
+      // Fallback to built-in prompt spec
+    }
+
     const { systemInstruction, prompt } = buildModulePrompt({
       moduleType,
       payload,
       referenceContext,
+      dynamicOverride,
     });
 
     await jobRef.update({ progress: 40, updatedAt: new Date().toISOString() });

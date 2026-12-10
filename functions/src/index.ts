@@ -1,7 +1,7 @@
 import { onCall } from 'firebase-functions/v2/https';
 import { MODULE_REGISTRY } from '@edudoc/shared';
 import { FUNCTION_REGION, GEMINI_API_KEY } from './config/firebase.js';
-import { requireAuthenticatedUser } from './middleware/security.js';
+import { requireAdminUser, requireAuthenticatedUser } from './middleware/security.js';
 import { runDocumentGenerationEngine } from './engine/generationEngine.js';
 import { processReferenceDocumentEngine } from './engine/referenceReader.js';
 import {
@@ -11,6 +11,14 @@ import {
   runTeachingAssistantChat,
 } from './engine/assistantEngine.js';
 import { deleteUserAccountEngine } from './engine/accountService.js';
+import {
+  adminGetDashboardAnalytics,
+  adminGetPlatformConfigs,
+  adminSaveAIConfig,
+  adminSavePromptTemplate,
+  adminSaveSystemSettings,
+  adminUpdateUserAccount,
+} from './engine/adminService.js';
 import { runDocumentExport } from './exporters/exportService.js';
 
 export const healthCheck = onCall({ region: FUNCTION_REGION }, async () => {
@@ -153,3 +161,42 @@ export const regenerateSingleQuestion = onCall(
     });
   },
 );
+
+// === ADMIN PANEL CALLABLE FUNCTIONS (Strict Admin RBAC + Audit Trail) ===
+
+export const adminGetAnalytics = onCall({ region: FUNCTION_REGION }, async (request) => {
+  const admin = await requireAdminUser(request);
+  return adminGetDashboardAnalytics(admin);
+});
+
+export const adminUpdateUser = onCall({ region: FUNCTION_REGION }, async (request) => {
+  const admin = await requireAdminUser(request);
+  return adminUpdateUserAccount({
+    admin,
+    targetUid: String(request.data?.targetUid ?? ''),
+    status: request.data?.status,
+    role: request.data?.role,
+    plan: request.data?.plan,
+    reason: typeof request.data?.reason === 'string' ? request.data.reason : undefined,
+  });
+});
+
+export const adminGetConfigs = onCall({ region: FUNCTION_REGION }, async (request) => {
+  await requireAdminUser(request);
+  return adminGetPlatformConfigs();
+});
+
+export const adminSaveAIConfiguration = onCall({ region: FUNCTION_REGION }, async (request) => {
+  const admin = await requireAdminUser(request);
+  return adminSaveAIConfig(admin, request.data);
+});
+
+export const adminSavePrompt = onCall({ region: FUNCTION_REGION }, async (request) => {
+  const admin = await requireAdminUser(request);
+  return adminSavePromptTemplate(admin, request.data);
+});
+
+export const adminSaveSettings = onCall({ region: FUNCTION_REGION }, async (request) => {
+  const admin = await requireAdminUser(request);
+  return adminSaveSystemSettings(admin, request.data);
+});

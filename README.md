@@ -90,3 +90,15 @@ npm run emulators
 npm run build
 firebase deploy
 ```
+
+---
+
+## Dokumentasi Teknis Lengkap
+- [Architecture.md](docs/Architecture.md) — Arsitektur monorepo & alur data
+- [Database.md](docs/Database.md) — Skema 22 collection Firestore & indexing
+- [API.md](docs/API.md) — Referensi Cloud Functions v2 (User & Admin)
+- [AI-Integration.md](docs/AI-Integration.md) — Integrasi Gemini AI, prompt dinamis & optimasi biaya
+- [Security.md](docs/Security.md) — RBAC, Custom Claims, Privasi Dokumen & Pseudonymisasi Siswa
+- [Deployment.md](docs/Deployment.md) — Environment setup, deploy `ajarinai`, & strategi Backup/Recovery
+- [Audit-Report.md](docs/Audit-Report.md) — Laporan Audit Engineering Komprehensif (25 poin)
+

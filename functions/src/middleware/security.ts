@@ -28,11 +28,12 @@ export async function requireAuthenticatedUser(request: CallableRequest<unknown>
 
   const uid = request.auth.uid;
   const userSnap = await adminDb.collection('users').doc(uid).get();
+  const tokenRole = request.auth.token.role === 'admin' ? 'admin' : null;
   if (!userSnap.exists) {
     return {
       uid,
       email: request.auth.token.email ?? '',
-      role: 'user',
+      role: tokenRole ?? 'user',
       plan: 'free',
     };
   }
@@ -45,7 +46,7 @@ export async function requireAuthenticatedUser(request: CallableRequest<unknown>
   return {
     uid,
     email: userData.email ?? request.auth.token.email ?? '',
-    role: userData.role === 'admin' ? 'admin' : 'user',
+    role: tokenRole === 'admin' || userData.role === 'admin' ? 'admin' : 'user',
     plan: userData.plan ?? 'free',
   };
 }

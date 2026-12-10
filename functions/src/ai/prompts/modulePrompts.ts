@@ -256,14 +256,17 @@ export function buildModulePrompt(params: {
   moduleType: GeneratorModuleId;
   payload: Record<string, unknown>;
   referenceContext?: string;
+  dynamicOverride?: { roleInstruction?: string; pedagogicalGuidelines?: string } | null;
 }): { systemInstruction: string; prompt: string } {
   const spec = MODULE_PROMPT_SPECS[params.moduleType];
   const language = params.payload.language === 'en' ? 'English' : 'Bahasa Indonesia';
+  const resolvedRole = params.dynamicOverride?.roleInstruction?.trim() || spec.role;
+  const resolvedGuidelines = params.dynamicOverride?.pedagogicalGuidelines?.trim() || spec.pedagogicalGuidelines;
 
   const systemInstruction = [
-    `Anda adalah ${spec.role}`,
+    `Anda adalah ${resolvedRole}`,
     `Gunakan ${language} yang baku, jelas, pedagogis, dan siap pakai langsung oleh pendidik.`,
-    spec.pedagogicalGuidelines,
+    resolvedGuidelines,
     'KEMBALIKAN HANYA JSON VALID tanpa markdown code fence, tanpa komentar, dan patuhi 100% nama properti dan tipe data pada skema JSON berikut:',
     spec.jsonSchemaDescription,
   ].join('\n\n');

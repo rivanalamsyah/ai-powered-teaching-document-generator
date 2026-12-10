@@ -360,3 +360,36 @@ export interface AssistantConversation extends BaseEntity {
   };
   status: 'active' | 'archived';
 }
+
+// 20. promptTemplates (Admin-editable dynamic prompt overrides)
+export interface PromptTemplateRecord extends BaseEntity {
+  moduleType: GeneratorModuleId;
+  roleInstruction: string;
+  pedagogicalGuidelines: string;
+  version: number;
+  isActive: boolean;
+  status: 'active' | 'archived';
+}
+
+// 21. adminAuditLogs (Immutable administrative audit trail)
+export interface AdminAuditLog extends BaseEntity {
+  adminUid: string;
+  adminEmail: string;
+  action: string;
+  targetType: 'user' | 'ai_config' | 'prompt_template' | 'document_template' | 'education_ref' | 'system_settings';
+  targetId: string;
+  reason?: string;
+  changes: Record<string, unknown>;
+  status: 'recorded';
+}
+
+// 22. errorLogs (Centralized backend error monitoring)
+export interface ErrorLogRecord extends BaseEntity {
+  service: string;
+  operation: string;
+  severity: 'warning' | 'error' | 'critical';
+  message: string;
+  stackPreview?: string;
+  actorUid?: string;
+  status: 'open' | 'resolved';
+}

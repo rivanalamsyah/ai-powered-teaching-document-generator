@@ -9,10 +9,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == ownerId;
     }
 
+    // Verified via Firebase Auth Custom Claims first, with Firestore fallback
     function isAdmin() {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
     }
 
     function validOwnershipOnCreate() {
@@ -26,7 +29,7 @@ service cloud.firestore {
       return request.resource.data.ownerId == resource.data.ownerId;
     }
 
-    // 1. users: user can read/update own basic profile, role/plan strictly protected (cannot self-escalate)
+    // 1. users: role & plan strictly immutable by client (admin updates via backend Admin SDK only)
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid) &&
@@ -37,39 +40,39 @@ service cloud.firestore {
         ownerUnchanged() &&
         request.resource.data.role == resource.data.role &&
         request.resource.data.plan == resource.data.plan;
-      allow delete: if isAdmin();
+      allow delete: if false; // managed via backend deleteUserAccount
     }
 
-    // 2. userProfiles
+    // 2. userProfiles (private user profile)
     match /userProfiles/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validOwnershipOnCreate();
       allow update: if isOwner(uid) && ownerUnchanged();
-      allow delete: if isOwner(uid) || isAdmin();
+      allow delete: if isOwner(uid);
     }
 
     // 3. userSettings
     match /userSettings/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validOwnershipOnCreate();
       allow update: if isOwner(uid) && ownerUnchanged();
-      allow delete: if isOwner(uid) || isAdmin();
+      allow delete: if isOwner(uid);
     }
 
-    // 4. documents
+    // 4. documents (STRICT PRIVACY: Owner ONLY — Admin has NO default read access)
     match /documents/{docId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
       allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
-    // 5. documentVersions
+    // 5. documentVersions (STRICT PRIVACY: Owner ONLY, immutable)
     match /documentVersions/{versionId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
-      allow update: if false; // versions are immutable
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow update: if false;
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
     // 6. documentTemplates
@@ -92,14 +95,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 9. subjects (public read for signed-in users, admin/owner write)
+    // 9. subjects
     match /subjects/{subjectId} {
       allow read: if isSignedIn();
-      allow create: if validOwnershipOnCreate();
+      allow create: if validOwnershipOnCreate() || isAdmin();
       allow update, delete: if isOwner(resource.data.ownerId) || isAdmin();
     }
 
-    // 10. educationLevels (reference catalog)
+    // 10. educationLevels
     match /educationLevels/{levelId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
@@ -111,15 +114,15 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 12. uploadedReferences
+    // 12. uploadedReferences (STRICT PRIVACY: Owner ONLY)
     match /uploadedReferences/{refId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
       allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
-    // 13. usageStatistics (backend-managed writes to prevent quota tampering)
+    // 13. usageStatistics (backend-managed writes; aggregated stats readable by owner or admin)
     match /usageStatistics/{statId} {
       allow read: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
       allow write: if false;
@@ -127,12 +130,12 @@ service cloud.firestore {
 
     // 14. notifications
     match /notifications/{notificationId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
-      allow create: if false; // created by backend
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if false;
       allow update: if isOwner(resource.data.ownerId) &&
         ownerUnchanged() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'status', 'updatedAt']);
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
     // 15. systemSettings
@@ -141,33 +144,50 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 16. aiConfigurations (strictly backend-only / admin)
+    // 16. aiConfigurations (admin & backend only)
     match /aiConfigurations/{configId} {
       allow read, write: if isAdmin();
     }
 
-    // 17. questionBankItems (user-owned reusable questions)
+    // 17. questionBankItems (STRICT PRIVACY: Owner ONLY)
     match /questionBankItems/{itemId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
       allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
-    // 18. academicSchedules (user-owned calendar, schedule, and agenda items)
+    // 18. academicSchedules (STRICT PRIVACY: Owner ONLY)
     match /academicSchedules/{scheduleId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
       allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
-    // 19. assistantConversations (user-isolated AI Teaching Assistant chat history)
+    // 19. assistantConversations (STRICT PRIVACY: Owner ONLY)
     match /assistantConversations/{convId} {
-      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow read: if isOwner(resource.data.ownerId);
       allow create: if validOwnershipOnCreate();
       allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
-      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    // 20. promptTemplates (Admin-managed dynamic prompts, backend-read)
+    match /promptTemplates/{templateId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 21. adminAuditLogs (Immutable audit trail — written by backend Admin SDK only)
+    match /adminAuditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 22. errorLogs (Written by backend Admin SDK only)
+    match /errorLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Default deny

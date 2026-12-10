@@ -3,6 +3,8 @@ import {
   exportRequestSchema,
   renderNormalizedModelToHtml,
   type ExportFormat,
+  type ExportMode,
+  type NormalizedDocumentModel,
   type TeachingDocument,
 } from '@edudoc/shared';
 import { adminDb, adminStorage } from '../config/firebase.js';
@@ -12,6 +14,62 @@ import { renderDocxBuffer } from './docxRenderer.js';
 import { renderPdfBuffer } from './pdfRenderer.js';
 import { renderXlsxBuffer } from './xlsxRenderer.js';
 import { renderPptxBuffer } from './pptxRenderer.js';
+
+function applyExportModeFilter(
+  model: NormalizedDocumentModel,
+  mode: ExportMode,
+): NormalizedDocumentModel {
+  if (mode === 'default' || mode === 'full_with_explanations') {
+    return model;
+  }
+
+  const answerSectionIds = new Set(['kunci', 'kunci-kuis', 'penskoran', 'interpretasi']);
+  const questionSectionIds = new Set(['tujuan', 'petunjuk', 'info-kuis', 'butir-soal', 'soal-kuis', 'kisi-kisi']);
+
+  if (mode === 'questions_only') {
+    const filteredSections = model.sections
+      .filter((s) => !answerSectionIds.has(s.id))
+      .map((s) => {
+        // Strip answer columns if exporting question-bank table without answers
+        if (s.id === 'tabel-soal' && s.table) {
+          const keepIdx = [0, 1, 2, 3, 4, 5, 8];
+          return {
+            ...s,
+            table: {
+              ...s.table,
+              headers: keepIdx.map((i) => s.table!.headers[i] ?? '').filter(Boolean),
+              rows: s.table.rows.map((r) => keepIdx.map((i) => r[i] ?? '')),
+            },
+          };
+        }
+        if (s.id.startsWith('hots-') && s.paragraphs) {
+          return {
+            ...s,
+            paragraphs: s.paragraphs.filter(
+              (p) => !p.startsWith('Kunci Jawaban:') && !p.startsWith('Analisis Kognitif:'),
+            ),
+            table: undefined,
+          };
+        }
+        return s;
+      });
+    return {
+      ...model,
+      title: `${model.title} (Naskah Soal)`,
+      sections: filteredSections,
+    };
+  }
+
+  // answer_key_only
+  const keySections = model.sections.filter(
+    (s) => answerSectionIds.has(s.id) || s.id === 'kisi-kisi' || s.id === 'tabel-soal' || !questionSectionIds.has(s.id),
+  );
+  return {
+    ...model,
+    title: `${model.title} (Kunci Jawaban & Pembahasan)`,
+    sections: keySections.length > 0 ? keySections : model.sections,
+  };
+}
 
 const MIME_MAP: Record<ExportFormat, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -57,7 +115,7 @@ export async function runDocumentExport(params: {
     throw new HttpsError('invalid-argument', parsed.error.message);
   }
 
-  const { documentId, format } = parsed.data;
+  const { documentId, format, exportMode } = parsed.data;
   const docRef = adminDb.collection('documents').doc(documentId);
   const snap = await docRef.get();
 
@@ -70,23 +128,28 @@ export async function runDocumentExport(params: {
     throw new HttpsError('permission-denied', 'Anda tidak memiliki izin mengekspor dokumen ini.');
   }
 
+  const targetModel = applyExportModeFilter(docData.normalizedModel, exportMode);
+
   let fileBuffer: Buffer;
   switch (format) {
     case 'docx':
-      fileBuffer = await renderDocxBuffer(docData.normalizedModel);
+      fileBuffer = await renderDocxBuffer(targetModel);
       break;
     case 'pdf':
-      fileBuffer = await renderPdfBuffer(docData.normalizedModel);
+      fileBuffer = await renderPdfBuffer(targetModel);
       break;
     case 'xlsx':
-      fileBuffer = await renderXlsxBuffer(docData.normalizedModel);
+      fileBuffer = await renderXlsxBuffer(targetModel);
       break;
     case 'pptx':
-      fileBuffer = await renderPptxBuffer(docData.normalizedModel);
+      fileBuffer = await renderPptxBuffer(targetModel);
       break;
     case 'html': {
-      const htmlBody = docData.htmlContent || renderNormalizedModelToHtml(docData.normalizedModel);
-      fileBuffer = renderStandaloneHtml(docData.title, htmlBody);
+      const htmlBody =
+        exportMode === 'default' && docData.htmlContent
+          ? docData.htmlContent
+          : renderNormalizedModelToHtml(targetModel);
+      fileBuffer = renderStandaloneHtml(targetModel.title, htmlBody);
       break;
     }
   }
@@ -96,7 +159,8 @@ export async function runDocumentExport(params: {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60) || 'edudoc';
-  const fileName = `${safeTitle}.${format}`;
+  const modeSuffix = exportMode && exportMode !== 'default' ? `_${exportMode}` : '';
+  const fileName = `${safeTitle}${modeSuffix}.${format}`;
   const storagePath = `users/${params.ctx.uid}/exports/${documentId}/${fileName}`;
 
   const bucket = adminStorage.bucket();

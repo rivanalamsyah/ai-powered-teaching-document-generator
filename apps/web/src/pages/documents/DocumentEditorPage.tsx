@@ -15,15 +15,21 @@ import {
   RotateCcw,
   Save,
   Sparkles,
+  Table2,
 } from 'lucide-react';
 import {
   MODULE_MAP,
+  normalizeModuleOutput,
+  renderNormalizedModelToHtml,
   type DocumentStatus,
   type ExportFormat,
+  type ExportMode,
+  type RubricOutput,
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { documentService } from '@/services/documentService';
 import { SmartDocumentEditor } from '@/components/editor/SmartDocumentEditor';
+import { RubricInteractiveEditor } from '@/components/editor/RubricInteractiveEditor';
 import { Button } from '@/components/ui/button';
 import { Input, Label, Select, Textarea } from '@/components/ui/input';
 import { Badge, Skeleton } from '@/components/ui/badge';
@@ -53,9 +59,10 @@ export function DocumentEditorPage() {
   const [title, setTitle] = useState('');
   const [htmlContent, setHtmlContent] = useState('');
   const [status, setStatus] = useState<DocumentStatus>('draft');
-  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'rubric'>('edit');
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<ExportMode>('default');
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -117,7 +124,7 @@ export function DocumentEditorPage() {
     if (!docData) return;
     setExportingFormat(format);
     try {
-      const res = await documentService.exportDocument(docData.id, format);
+      const res = await documentService.exportDocument(docData.id, format, exportMode);
       toast.success(`File ${res.fileName} berhasil dibuat!`);
       queryClient.invalidateQueries({ queryKey: ['document', documentId] });
       window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
@@ -230,19 +237,29 @@ export function DocumentEditorPage() {
             </Select>
 
             <Button
-              variant="outline"
-              onClick={() => setViewMode(viewMode === 'edit' ? 'preview' : 'edit')}
+              variant={viewMode === 'preview' ? 'secondary' : 'outline'}
+              onClick={() => setViewMode(viewMode === 'preview' ? 'edit' : 'preview')}
             >
-              {viewMode === 'edit' ? (
-                <>
-                  <Eye className="h-4 w-4" /> Pratinjau
-                </>
-              ) : (
+              {viewMode === 'preview' ? (
                 <>
                   <PenTool className="h-4 w-4" /> Edit
                 </>
+              ) : (
+                <>
+                  <Eye className="h-4 w-4" /> Pratinjau
+                </>
               )}
             </Button>
+
+            {docData.moduleType === 'rubric' && (
+              <Button
+                variant={viewMode === 'rubric' ? 'default' : 'outline'}
+                onClick={() => setViewMode(viewMode === 'rubric' ? 'edit' : 'rubric')}
+              >
+                <Table2 className="h-4 w-4" />
+                Tabel Rubrik Interaktif
+              </Button>
+            )}
 
             <Button variant="outline" onClick={() => setHistoryOpen(true)}>
               <History className="h-4 w-4" />
@@ -285,8 +302,23 @@ export function DocumentEditorPage() {
         </div>
       </div>
 
-      {/* Main Editor or Print-Ready HTML Preview */}
-      {viewMode === 'edit' ? (
+      {/* Main Editor, Interactive Rubric Builder, or Print-Ready HTML Preview */}
+      {viewMode === 'rubric' && docData.moduleType === 'rubric' ? (
+        <RubricInteractiveEditor
+          initialRubric={docData.structuredContent as unknown as RubricOutput}
+          onApplyRubric={(updatedRubric) => {
+            const updatedModel = normalizeModuleOutput(
+              'rubric',
+              updatedRubric as unknown as Record<string, unknown>,
+              docData.normalizedModel.identity,
+            );
+            const nextHtml = renderNormalizedModelToHtml(updatedModel);
+            setHtmlContent(nextHtml);
+            setViewMode('edit');
+            toast.success('Tabel rubrik diterapkan ke dokumen! Klik Simpan untuk menyimpan ke Firestore.');
+          }}
+        />
+      ) : viewMode === 'edit' ? (
         <SmartDocumentEditor
           content={htmlContent}
           onChange={setHtmlContent}
@@ -317,6 +349,16 @@ export function DocumentEditorPage() {
               Pilih format dokumen. File akan dirender di server dan disimpan aman di Firebase Storage Anda.
             </DialogDescription>
           </DialogHeader>
+          {['assessment', 'question-bank', 'quiz', 'hots-questions'].includes(docData.moduleType) && (
+            <div className="space-y-1.5 mb-3">
+              <Label>Mode Ekspor Asesmen / Soal</Label>
+              <Select value={exportMode} onChange={(e) => setExportMode(e.target.value as ExportMode)}>
+                <option value="full_with_explanations">Dokumen Soal Beserta Kunci & Pembahasan</option>
+                <option value="questions_only">Dokumen Soal Tanpa Jawaban (Siap Cetak Siswa)</option>
+                <option value="answer_key_only">Dokumen Kunci Jawaban & Penskoran Saja</option>
+              </Select>
+            </div>
+          )}
           <div className="space-y-2.5">
             {ALL_EXPORTS.map((item) => {
               const existing = docData.exports?.[item.format];

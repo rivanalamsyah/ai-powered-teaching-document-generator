@@ -4,6 +4,7 @@ import {
   aiTextRefineSchema,
   assistantChatSchema,
   regenerateSectionSchema,
+  regenerateSingleQuestionSchema,
   renderNormalizedModelToHtml,
   type DocumentSection,
   type TeachingDocument,
@@ -251,4 +252,65 @@ export async function runRegenerateDocumentSection(params: {
     currentVersion: nextVersion,
     section: updatedSection,
   };
+}
+
+const singleQuestionOutputSchema = z.object({
+  stimulus: z.string().optional().default(''),
+  questionText: z.string().min(5),
+  options: z.array(z.string()).default([]),
+  answerKey: z.string().min(1),
+  explanation: z.string().min(5),
+  competency: z.string().min(2),
+  indicator: z.string().min(2),
+  score: z.number().min(1).max(100).default(10),
+});
+
+export async function runRegenerateSingleQuestion(params: {
+  ctx: AuthenticatedContext;
+  rawInput: unknown;
+  geminiApiKey: string;
+}) {
+  const parsed = regenerateSingleQuestionSchema.safeParse(params.rawInput);
+  if (!parsed.success) {
+    throw new HttpsError('invalid-argument', parsed.error.message);
+  }
+
+  await enforceRateLimitAndQuota(params.ctx);
+
+  const input = parsed.data;
+  const aiConfig = await getAIConfigForModule('question-bank');
+  const provider = createAIProvider(params.geminiApiKey);
+
+  const res = await provider.generateStructuredJson({
+    systemInstruction: [
+      'Anda adalah ahli evaluasi pendidikan & penyusun soal terstandar.',
+      'Buat SATU butir soal pengganti yang baru, akurat, bebas ambiguitas, dan terverifikasi kunci jawabannya.',
+      'Kembalikan HANYA JSON valid: {"stimulus": "string (kosong jika tidak perlu)", "questionText": "string", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "answerKey": "string", "explanation": "string", "competency": "string", "indicator": "string", "score": number}.',
+    ].join('\n\n'),
+    prompt: [
+      `Mata Pelajaran: ${input.subject} | Kelas: ${input.gradeLevel} | Topik: ${input.topic}`,
+      `Tipe Soal: ${input.questionType} | Kesulitan: ${input.difficulty} | Level Bloom: ${input.bloomLevel}`,
+      `Soal sebelumnya (buat versi baru yang berbeda namun setara): ${input.currentQuestion}`,
+      input.customInstruction ? `Instruksi tambahan guru: ${input.customInstruction}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    config: { ...aiConfig, temperature: 0.65, maxOutputTokens: 2048 },
+  });
+
+  const cleaned = res.text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+  const checked = singleQuestionOutputSchema.safeParse(JSON.parse(cleaned));
+  if (!checked.success) {
+    throw new HttpsError('internal', `Output soal AI tidak valid: ${checked.error.message}`);
+  }
+
+  await recordGenerationMetrics({
+    uid: params.ctx.uid,
+    moduleType: 'question-bank',
+    category: 'asesmen',
+    tokensUsed: res.inputTokens + res.outputTokens,
+    createdDocument: false,
+  });
+
+  return checked.data;
 }

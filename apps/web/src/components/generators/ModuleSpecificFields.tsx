@@ -18,11 +18,15 @@ const P5_DIMENSIONS = [
 
 const QUESTION_TYPE_OPTIONS = [
   { value: 'pilihan_ganda', label: 'Pilihan Ganda' },
-  { value: 'pilihan_ganda_kompleks', label: 'Pilihan Ganda Kompleks' },
-  { value: 'isian_singkat', label: 'Isian Singkat' },
-  { value: 'uraian', label: 'Uraian / Esai' },
-  { value: 'menjodohkan', label: 'Menjodohkan' },
+  { value: 'multiple_response', label: 'Multiple Response (PG Kompleks)' },
   { value: 'benar_salah', label: 'Benar / Salah' },
+  { value: 'menjodohkan', label: 'Menjodohkan' },
+  { value: 'isian_singkat', label: 'Isian Singkat' },
+  { value: 'esai', label: 'Esai / Uraian' },
+  { value: 'studi_kasus', label: 'Studi Kasus' },
+  { value: 'hots', label: 'Soal HOTS (C4–C6)' },
+  { value: 'berbasis_teks', label: 'Soal Berbasis Teks' },
+  { value: 'berbasis_tabel_data', label: 'Soal Berbasis Tabel / Data' },
 ];
 
 export function getDefaultModuleFields(moduleId: GeneratorModuleId): Record<string, unknown> {
@@ -83,18 +87,24 @@ export function getDefaultModuleFields(moduleId: GeneratorModuleId): Record<stri
       };
     case 'assessment':
       return {
+        tujuanPembelajaranInput: '',
         assessmentType: 'sumatif',
-        questionTypes: ['pilihan_ganda', 'uraian'],
+        evaluationFormat: 'ulangan_harian',
+        questionTypes: ['pilihan_ganda', 'esai'],
         totalQuestions: 10,
+        difficultyLevel: 'campuran',
+        cognitiveLevels: ['C2', 'C3', 'C4'],
         includeBlueprint: true,
         includeScoringGuide: true,
       };
     case 'question-bank':
       return {
-        questionTypes: ['pilihan_ganda', 'isian_singkat', 'uraian'],
+        tujuanPembelajaranInput: '',
+        questionTypes: ['pilihan_ganda', 'isian_singkat', 'esai'],
         easyCount: 4,
         mediumCount: 4,
         hardCount: 2,
+        cognitiveLevels: ['C2', 'C3', 'C4', 'C5'],
         includeExplanations: true,
       };
     case 'quiz':
@@ -113,9 +123,13 @@ export function getDefaultModuleFields(moduleId: GeneratorModuleId): Record<stri
       };
     case 'rubric':
       return {
+        rubricCategory: 'proyek',
         rubricType: 'analitik',
         performanceTask: '',
+        assessmentPurpose: 'Mengukur ketercapaian kompetensi secara objektif dan transparan',
+        criteriaHints: '',
         scaleLevels: 4,
+        scoreScale: '1-4',
         criteriaCount: 4,
       };
     case 'academic-planner':
@@ -571,6 +585,18 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
       return (
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
+            <Label>Jenis Rubrik (7 Kategori)</Label>
+            <Select value={String(values.rubricCategory ?? 'proyek')} onChange={(e) => onChange('rubricCategory', e.target.value)}>
+              <option value="proyek">Rubrik Proyek</option>
+              <option value="presentasi">Rubrik Presentasi</option>
+              <option value="praktik">Rubrik Praktik / Praktikum</option>
+              <option value="diskusi">Rubrik Diskusi</option>
+              <option value="keterampilan">Rubrik Keterampilan</option>
+              <option value="penulisan">Rubrik Penulisan / Karya Tulis</option>
+              <option value="observasi">Rubrik Observasi Sikap / Proses</option>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
             <Label>Tipe Rubrik</Label>
             <Select value={String(values.rubricType ?? 'analitik')} onChange={(e) => onChange('rubricType', e.target.value)}>
               <option value="analitik">Rubrik Analitik (Per Kriteria + Bobot)</option>
@@ -578,15 +604,31 @@ export function ModuleSpecificFields({ moduleId, values, onChange }: ModuleField
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Jumlah Level Skala (3–5)</Label>
+            <Label>Tingkat Pencapaian (3–5 Level)</Label>
             <Input type="number" min={3} max={5} value={Number(values.scaleLevels ?? 4)} onChange={(e) => onChange('scaleLevels', Number(e.target.value))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Skala Skor</Label>
+            <Select value={String(values.scoreScale ?? '1-4')} onChange={(e) => onChange('scoreScale', e.target.value)}>
+              <option value="1-4">Skala 1 – 4</option>
+              <option value="1-5">Skala 1 – 5</option>
+              <option value="0-100">Skala 0 – 100</option>
+            </Select>
           </div>
           <div className="space-y-1.5">
             <Label>Jumlah Kriteria Penilaian</Label>
             <Input type="number" min={2} max={8} value={Number(values.criteriaCount ?? 4)} onChange={(e) => onChange('criteriaCount', Number(e.target.value))} />
           </div>
+          <div className="space-y-1.5">
+            <Label>Kriteria yang Diinginkan (Opsional)</Label>
+            <Input placeholder="Contoh: Penguasaan Materi, Kreativitas, Kolaborasi" value={String(values.criteriaHints ?? '')} onChange={(e) => onChange('criteriaHints', e.target.value)} />
+          </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label>Deskripsi Tugas / Proyek yang Dinilai *</Label>
+            <Label>Tujuan Penilaian</Label>
+            <Input value={String(values.assessmentPurpose ?? '')} onChange={(e) => onChange('assessmentPurpose', e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Deskripsi Aktivitas / Tugas yang Dinilai *</Label>
             <Textarea placeholder="Contoh: Presentasi proyek penelitian ekosistem sekolah beserta poster ilmiah dan laporan tertulis" value={String(values.performanceTask ?? '')} onChange={(e) => onChange('performanceTask', e.target.value)} />
           </div>
         </div>

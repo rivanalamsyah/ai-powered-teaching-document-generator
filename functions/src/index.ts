@@ -7,6 +7,7 @@ import { processReferenceDocumentEngine } from './engine/referenceReader.js';
 import {
   runRefineDocumentText,
   runRegenerateDocumentSection,
+  runRegenerateSingleQuestion,
   runTeachingAssistantChat,
 } from './engine/assistantEngine.js';
 import { deleteUserAccountEngine } from './engine/accountService.js';
@@ -129,6 +130,23 @@ export const regenerateDocumentSection = onCall(
   async (request) => {
     const ctx = await requireAuthenticatedUser(request);
     return runRegenerateDocumentSection({
+      ctx,
+      rawInput: request.data,
+      geminiApiKey: GEMINI_API_KEY.value(),
+    });
+  },
+);
+
+export const regenerateSingleQuestion = onCall(
+  {
+    region: FUNCTION_REGION,
+    secrets: [GEMINI_API_KEY],
+    timeoutSeconds: 60,
+    memory: '512MiB',
+  },
+  async (request) => {
+    const ctx = await requireAuthenticatedUser(request);
+    return runRegenerateSingleQuestion({
       ctx,
       rawInput: request.data,
       geminiApiKey: GEMINI_API_KEY.value(),

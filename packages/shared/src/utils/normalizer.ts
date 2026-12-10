@@ -589,16 +589,20 @@ function mapHots(data: HotsQuestionsOutput): DocumentSection[] {
 
 function mapRubric(data: RubricOutput): DocumentSection[] {
   const levelHeaders = data.skalaPenilaian.map((s) => `${s.label} (${s.rentangSkor})`);
-  return [
-    { id: 'deskripsi-tugas', heading: 'Deskripsi Tugas / Kinerja', level: 2, paragraphs: [data.deskripsiTugas] },
+  const sections: DocumentSection[] = [];
+  if (data.tujuanPenilaian) {
+    sections.push({ id: 'tujuan-rubrik', heading: 'Tujuan Penilaian', level: 2, paragraphs: [data.tujuanPenilaian] });
+  }
+  sections.push(
+    { id: 'deskripsi-tugas', heading: 'Deskripsi Aktivitas / Tugas', level: 2, paragraphs: [data.deskripsiTugas] },
     {
       id: 'matriks-rubrik',
-      heading: `Matriks Rubrik (${data.tipeRubrik.toUpperCase()})`,
+      heading: `Matriks Rubrik ${data.jenisRubrik ? `(${data.jenisRubrik.toUpperCase()} — ` : '('}${data.tipeRubrik.toUpperCase()})`,
       level: 2,
       table: {
-        headers: ['Kriteria', 'Bobot (%)', ...levelHeaders],
+        headers: ['Kriteria & Indikator', 'Bobot (%)', ...levelHeaders],
         rows: data.kriteria.map((k) => [
-          k.namaKriteria,
+          k.indikator ? `${k.namaKriteria}\nIndikator: ${k.indikator}` : k.namaKriteria,
           `${k.bobotPersen}%`,
           ...data.skalaPenilaian.map((s) => {
             const match = k.deskriptor.find((d) => d.level === s.level);
@@ -609,12 +613,24 @@ function mapRubric(data: RubricOutput): DocumentSection[] {
     },
     {
       id: 'konversi',
-      heading: 'Pedoman Konversi Nilai',
+      heading: 'Perhitungan & Pedoman Konversi Nilai',
       level: 2,
-      callout: { title: 'Perhitungan Nilai Akhir', content: data.pedomanKonversiNilai, tone: 'info' },
+      callout: { title: 'Rumus Perhitungan Nilai Akhir', content: data.pedomanKonversiNilai, tone: 'info' },
     },
-    { id: 'catatan', heading: 'Catatan Penggunaan untuk Penilai', level: 2, bullets: data.catatanPenilai },
-  ];
+  );
+  if (data.pedomanInterpretasi && data.pedomanInterpretasi.length > 0) {
+    sections.push({
+      id: 'interpretasi-nilai',
+      heading: 'Pedoman Interpretasi Nilai',
+      level: 2,
+      table: {
+        headers: ['Rentang Nilai', 'Predikat / Kategori', 'Rekomendasi Tindak Lanjut'],
+        rows: data.pedomanInterpretasi.map((p) => [p.rentangNilai, p.predikat, p.tindakLanjut]),
+      },
+    });
+  }
+  sections.push({ id: 'catatan', heading: 'Catatan Penggunaan untuk Penilai', level: 2, bullets: data.catatanPenilai });
+  return sections;
 }
 
 function mapAcademicPlanner(data: AcademicPlannerOutput): DocumentSection[] {

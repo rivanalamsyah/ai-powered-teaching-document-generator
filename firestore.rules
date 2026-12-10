@@ -146,6 +146,14 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // 17. questionBankItems (user-owned reusable questions)
+    match /questionBankItems/{itemId} {
+      allow read: if isOwner(resource.data.ownerId) || isAdmin();
+      allow create: if validOwnershipOnCreate();
+      allow update: if isOwner(resource.data.ownerId) && ownerUnchanged();
+      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

@@ -52,13 +52,30 @@ export type HotsBloomLevel = (typeof HOTS_BLOOM_LEVELS)[number];
 
 export const QUESTION_TYPES = [
   'pilihan_ganda',
-  'pilihan_ganda_kompleks',
-  'isian_singkat',
-  'uraian',
-  'menjodohkan',
+  'multiple_response',
   'benar_salah',
+  'menjodohkan',
+  'isian_singkat',
+  'esai',
+  'studi_kasus',
+  'hots',
+  'berbasis_teks',
+  'berbasis_tabel_data',
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
+
+export const QUESTION_TYPE_LABELS_ID: Record<QuestionType, string> = {
+  pilihan_ganda: 'Pilihan Ganda',
+  multiple_response: 'Multiple Response (PG Kompleks)',
+  benar_salah: 'Benar / Salah',
+  menjodohkan: 'Menjodohkan',
+  isian_singkat: 'Isian Singkat',
+  esai: 'Esai / Uraian',
+  studi_kasus: 'Studi Kasus',
+  hots: 'Soal HOTS (C4–C6)',
+  berbasis_teks: 'Soal Berbasis Teks / Bacaan',
+  berbasis_tabel_data: 'Soal Berbasis Tabel / Data',
+};
 
 export const DIFFICULTY_LEVELS = ['mudah', 'sedang', 'sulit'] as const;
 export type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number];

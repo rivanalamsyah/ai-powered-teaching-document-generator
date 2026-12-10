@@ -295,3 +295,28 @@ export interface AIConfiguration extends BaseEntity {
   isActive: boolean;
   status: 'active';
 }
+
+// 17. questionBankItems (Reusable Individual Questions CRUD)
+export interface QuestionBankItem extends BaseEntity {
+  sourceDocumentId?: string;
+  subject: string;
+  educationLevel: string;
+  gradeLevel: string;
+  topic: string;
+  category: string;
+  questionType: string;
+  difficulty: 'mudah' | 'sedang' | 'sulit';
+  bloomLevel: 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6';
+  competency: string;
+  indicator: string;
+  stimulus?: string;
+  questionText: string;
+  options: string[];
+  answerKey: string;
+  explanation: string;
+  score: number;
+  tags: string[];
+  isVerifiedByTeacher: boolean;
+  usageCount: number;
+  status: 'active' | 'archived';
+}

@@ -159,17 +159,20 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
 }`,
   },
   rubric: {
-    role: 'Spesialis Pengukuran Kinerja & Rubrik Penilaian Autentik.',
+    role: 'Spesialis Pengukuran Kinerja & Rubrik Penilaian Autentik (Proyek, Presentasi, Praktik, Diskusi, Keterampilan, Penulisan, Observasi).',
     pedagogicalGuidelines:
-      'Susun kriteria yang terukur dan tidak tumpang tindih dengan total bobot 100%. Setiap level skala penilaian harus memiliki deskriptor perilaku/kualitas yang konkret dan teramati.',
+      'Susun rubrik sesuai jenisRubrik (rubricCategory) dan scoreScale yang dipilih. Setiap kriteria wajib memiliki indikator terukur, bobotPersen (total 100%), serta deskriptor perilaku konkret pada setiap level pencapaian. Sertakan tujuanPenilaian, pedomanKonversiNilai, dan pedomanInterpretasi (rentang nilai, predikat, tindak lanjut).',
     jsonSchemaDescription: `{
   "title": "string",
   "summary": "string",
+  "jenisRubrik": "proyek|presentasi|praktik|diskusi|keterampilan|penulisan|observasi",
+  "tujuanPenilaian": "string",
   "tipeRubrik": "analitik|holistik",
   "deskripsiTugas": "string",
   "skalaPenilaian": [{"level": number, "label": "string", "rentangSkor": "string"}],
-  "kriteria": [{"namaKriteria": "string", "bobotPersen": number, "deskriptor": [{"level": number, "label": "string", "deskripsi": "string"}]}],
+  "kriteria": [{"namaKriteria": "string", "indikator": "string", "bobotPersen": number, "deskriptor": [{"level": number, "label": "string", "deskripsi": "string"}]}],
   "pedomanKonversiNilai": "string",
+  "pedomanInterpretasi": [{"rentangNilai": "string", "predikat": "string", "tindakLanjut": "string"}],
   "catatanPenilai": ["string"]
 }`,
   },

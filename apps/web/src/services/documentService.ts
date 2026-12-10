@@ -24,6 +24,7 @@ import {
   type DocumentStatus,
   type DocumentVersion,
   type ExportFormat,
+  type ExportMode,
   type GenerateDocumentRequest,
   type GeneratorModuleId,
   type ModuleCategory,
@@ -307,12 +308,16 @@ export const documentService = {
     return result.data;
   },
 
-  async exportDocument(documentId: string, format: ExportFormat): Promise<ExportDocumentResponse> {
-    const fn = httpsCallable<{ documentId: string; format: ExportFormat }, ExportDocumentResponse>(
-      functions,
-      'exportDocument',
-    );
-    const result = await fn({ documentId, format });
+  async exportDocument(
+    documentId: string,
+    format: ExportFormat,
+    exportMode: ExportMode = 'default',
+  ): Promise<ExportDocumentResponse> {
+    const fn = httpsCallable<
+      { documentId: string; format: ExportFormat; exportMode: ExportMode },
+      ExportDocumentResponse
+    >(functions, 'exportDocument');
+    const result = await fn({ documentId, format, exportMode });
     return result.data;
   },
 

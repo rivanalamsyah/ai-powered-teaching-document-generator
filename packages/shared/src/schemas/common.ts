@@ -26,12 +26,34 @@ export const educationIdentityInputSchema = z.object({
 
 export type EducationIdentityInput = z.infer<typeof educationIdentityInputSchema>;
 
+export const EXPORT_MODES = [
+  'default',
+  'questions_only',
+  'answer_key_only',
+  'full_with_explanations',
+] as const;
+export type ExportMode = (typeof EXPORT_MODES)[number];
+
 export const exportRequestSchema = z.object({
   documentId: z.string().min(1),
   format: z.enum(EXPORT_FORMATS),
+  exportMode: z.enum(EXPORT_MODES).optional().default('default'),
 });
 
 export type ExportRequest = z.infer<typeof exportRequestSchema>;
+
+export const regenerateSingleQuestionSchema = z.object({
+  subject: z.string().min(1),
+  topic: z.string().min(1),
+  gradeLevel: z.string().min(1),
+  questionType: z.string().min(1),
+  difficulty: z.enum(['mudah', 'sedang', 'sulit']).default('sedang'),
+  bloomLevel: z.enum(['C1', 'C2', 'C3', 'C4', 'C5', 'C6']).default('C4'),
+  currentQuestion: z.string().min(3),
+  customInstruction: z.string().max(500).optional().default(''),
+});
+
+export type RegenerateSingleQuestionInput = z.infer<typeof regenerateSingleQuestionSchema>;
 
 export const documentUpdateSchema = z.object({
   documentId: z.string().min(1),

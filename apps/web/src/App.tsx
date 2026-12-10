@@ -18,6 +18,7 @@ const GeneratorsHubPage = lazy(() => import('@/pages/generators/GeneratorsHubPag
 const ModuleGeneratorPage = lazy(() => import('@/pages/generators/ModuleGeneratorPage').then((m) => ({ default: m.ModuleGeneratorPage })));
 const DocumentsPage = lazy(() => import('@/pages/documents/DocumentsPage').then((m) => ({ default: m.DocumentsPage })));
 const DocumentEditorPage = lazy(() => import('@/pages/documents/DocumentEditorPage').then((m) => ({ default: m.DocumentEditorPage })));
+const QuestionBankPage = lazy(() => import('@/pages/assessments/QuestionBankPage').then((m) => ({ default: m.QuestionBankPage })));
 const TemplatesPage = lazy(() => import('@/pages/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })));
 const ReferencesPage = lazy(() => import('@/pages/references/ReferencesPage').then((m) => ({ default: m.ReferencesPage })));
 const TeachingAssistantPage = lazy(() => import('@/pages/assistant/TeachingAssistantPage').then((m) => ({ default: m.TeachingAssistantPage })));
@@ -70,6 +71,7 @@ export function App() {
                   <Route path="/generators/:moduleId" element={<ModuleGeneratorPage />} />
                   <Route path="/documents" element={<DocumentsPage />} />
                   <Route path="/documents/:documentId" element={<DocumentEditorPage />} />
+                  <Route path="/question-bank" element={<QuestionBankPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/references" element={<ReferencesPage />} />
                   <Route path="/assistant" element={<TeachingAssistantPage />} />

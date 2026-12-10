@@ -79,6 +79,21 @@ const MIME_MAP: Record<ExportFormat, string> = {
   html: 'text/html; charset=utf-8',
 };
 
+function validateExportBuffer(format: ExportFormat, buffer: Buffer): void {
+  if (!buffer || buffer.length < 100) {
+    throw new HttpsError('internal', `File hasil ekspor ${format.toUpperCase()} kosong atau rusak.`);
+  }
+  if (format === 'pdf' && buffer.subarray(0, 4).toString('utf8') !== '%PDF') {
+    throw new HttpsError('internal', 'Validasi file PDF gagal (header biner %PDF tidak valid).');
+  }
+  if (
+    (format === 'docx' || format === 'xlsx' || format === 'pptx') &&
+    buffer.subarray(0, 2).toString('utf8') !== 'PK'
+  ) {
+    throw new HttpsError('internal', `Validasi file ${format.toUpperCase()} gagal (arsip OpenXML tidak valid).`);
+  }
+}
+
 function renderStandaloneHtml(title: string, bodyHtml: string): Buffer {
   const html = `<!doctype html>
 <html lang="id">
@@ -153,6 +168,8 @@ export async function runDocumentExport(params: {
       break;
     }
   }
+
+  validateExportBuffer(format, fileBuffer);
 
   const safeTitle = docData.title
     .toLowerCase()

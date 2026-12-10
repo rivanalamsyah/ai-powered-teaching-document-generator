@@ -70,7 +70,17 @@ export type DocumentUpdateInput = z.infer<typeof documentUpdateSchema>;
 export const aiTextRefineSchema = z.object({
   documentId: z.string().min(1),
   selectedText: z.string().trim().min(5, 'Pilih minimal 5 karakter teks').max(6000),
-  action: z.enum(['rewrite', 'expand', 'simplify', 'formalize', 'create_questions']),
+  action: z.enum([
+    'improve_writing',
+    'rewrite',
+    'summarize',
+    'expand',
+    'fix_grammar',
+    'simplify',
+    'formalize',
+    'continue_writing',
+    'create_questions',
+  ]),
   customInstruction: z.string().trim().max(500).optional(),
   language: z.enum(SUPPORTED_LANGUAGES).default('id'),
 });

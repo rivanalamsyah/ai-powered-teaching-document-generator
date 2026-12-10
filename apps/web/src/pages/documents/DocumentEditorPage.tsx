@@ -53,11 +53,15 @@ const ALL_EXPORTS: Array<{ format: ExportFormat; label: string; desc: string }> 
 export function DocumentEditorPage() {
   const { documentId } = useParams<{ documentId: string }>();
   const navigate = useNavigate();
-  const uid = useAuthStore((s) => s.firebaseUser?.uid);
+  const { firebaseUser, userSettings } = useAuthStore();
+  const uid = firebaseUser?.uid;
   const queryClient = useQueryClient();
 
   const [title, setTitle] = useState('');
   const [htmlContent, setHtmlContent] = useState('');
+  const [headerText, setHeaderText] = useState('');
+  const [footerText, setFooterText] = useState('');
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
   const [status, setStatus] = useState<DocumentStatus>('draft');
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'rubric'>('edit');
 
@@ -72,7 +76,17 @@ export function DocumentEditorPage() {
 
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [selectedText, setSelectedText] = useState('');
-  const [aiAction, setAiAction] = useState<'rewrite' | 'expand' | 'simplify' | 'formalize' | 'create_questions'>('rewrite');
+  const [aiAction, setAiAction] = useState<
+    | 'improve_writing'
+    | 'rewrite'
+    | 'summarize'
+    | 'expand'
+    | 'fix_grammar'
+    | 'simplify'
+    | 'formalize'
+    | 'continue_writing'
+    | 'create_questions'
+  >('improve_writing');
   const [aiResult, setAiResult] = useState('');
 
   const { data: docData, isLoading } = useQuery({
@@ -92,8 +106,33 @@ export function DocumentEditorPage() {
       setTitle(docData.title);
       setHtmlContent(docData.htmlContent);
       setStatus(docData.status);
+      setHeaderText(`${docData.title} • ${docData.normalizedModel?.identity?.institutionName || 'EduDoc AI'}`);
+      setFooterText(docData.normalizedModel?.footerNote || 'Dibuat dengan EduDoc AI');
     }
   }, [docData]);
+
+  // Auto-Save debounced effect
+  useEffect(() => {
+    if (!docData || !uid) return;
+    if (title === docData.title && htmlContent === docData.htmlContent) return;
+    const intervalMs = Math.max(10, userSettings?.autoSaveIntervalSec ?? 30) * 1000;
+    const timer = window.setTimeout(async () => {
+      try {
+        await documentService.saveDocumentContent({
+          documentId: docData.id,
+          ownerId: uid,
+          title,
+          htmlContent,
+          currentVersion: docData.currentVersion,
+          createVersionSnapshot: false,
+        });
+        setLastAutoSavedAt(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+      } catch {
+        // Silent auto-save failure; manual Save button remains available
+      }
+    }, intervalMs);
+    return () => window.clearTimeout(timer);
+  }, [docData, htmlContent, title, uid, userSettings?.autoSaveIntervalSec]);
 
   const saveMutation = useMutation({
     mutationFn: async (createSnapshot: boolean) => {
@@ -302,6 +341,31 @@ export function DocumentEditorPage() {
         </div>
       </div>
 
+      {/* Header & Footer Quick Bar */}
+      <div className="grid gap-2 sm:grid-cols-2 no-print">
+        <Input
+          value={headerText}
+          onChange={(e) => setHeaderText(e.target.value)}
+          placeholder="Teks Header Dokumen..."
+          className="h-8 text-xs"
+          aria-label="Header Dokumen"
+        />
+        <div className="flex items-center gap-2">
+          <Input
+            value={footerText}
+            onChange={(e) => setFooterText(e.target.value)}
+            placeholder="Teks Footer Dokumen..."
+            className="h-8 text-xs flex-1"
+            aria-label="Footer Dokumen"
+          />
+          {lastAutoSavedAt && (
+            <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+              Auto-save {lastAutoSavedAt}
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Main Editor, Interactive Rubric Builder, or Print-Ready HTML Preview */}
       {viewMode === 'rubric' && docData.moduleType === 'rubric' ? (
         <RubricInteractiveEditor
@@ -321,6 +385,8 @@ export function DocumentEditorPage() {
       ) : viewMode === 'edit' ? (
         <SmartDocumentEditor
           content={htmlContent}
+          headerText={headerText}
+          footerText={footerText}
           onChange={setHtmlContent}
           onRequestAIRefine={(txt) => {
             setSelectedText(txt);
@@ -340,15 +406,18 @@ export function DocumentEditorPage() {
         </div>
       )}
 
-      {/* Export Dialog */}
+      {/* Export Dialog with Live Preview Before Download */}
       <Dialog open={exportOpen} onOpenChange={setExportOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Ekspor Dokumen</DialogTitle>
+            <DialogTitle>Pratinjau & Ekspor Dokumen</DialogTitle>
             <DialogDescription>
-              Pilih format dokumen. File akan dirender di server dan disimpan aman di Firebase Storage Anda.
+              Periksa pratinjau dokumen di bawah lalu pilih format ekspor (dirender & divalidasi biner di backend).
             </DialogDescription>
           </DialogHeader>
+          <div className="rounded-lg border border-border bg-white dark:bg-muted/20 p-4 max-h-48 overflow-y-auto mb-3 text-xs">
+            <article className="edudoc-prose scale-[0.95] origin-top-left" dangerouslySetInnerHTML={{ __html: htmlContent }} />
+          </div>
           {['assessment', 'question-bank', 'quiz', 'hots-questions'].includes(docData.moduleType) && (
             <div className="space-y-1.5 mb-3">
               <Label>Mode Ekspor Asesmen / Soal</Label>
@@ -501,10 +570,14 @@ export function DocumentEditorPage() {
                 value={aiAction}
                 onChange={(e) => setAiAction(e.target.value as typeof aiAction)}
               >
-                <option value="rewrite">Tulis Ulang Lebih Jelas</option>
-                <option value="expand">Perluas & Tambah Contoh Kontekstual</option>
-                <option value="simplify">Sederhanakan Bahasa untuk Siswa</option>
-                <option value="formalize">Ubah ke Bahasa Formal Akademis</option>
+                <option value="improve_writing">Improve Writing (Tingkatkan Kualitas Tulisan)</option>
+                <option value="rewrite">Rewrite Paragraph (Tulis Ulang Paragraf)</option>
+                <option value="summarize">Summarize (Ringkas Konten)</option>
+                <option value="expand">Expand Content (Perluas & Tambah Contoh)</option>
+                <option value="fix_grammar">Fix Grammar (Perbaiki EYD & Tata Bahasa)</option>
+                <option value="simplify">Simplify Language (Sederhanakan Bahasa)</option>
+                <option value="continue_writing">Continue Writing (Lanjutkan Penulisan)</option>
+                <option value="formalize">Formalize (Bahasa Formal Akademis)</option>
                 <option value="create_questions">Buat 3 Pertanyaan Latihan dari Teks Ini</option>
               </Select>
             </div>

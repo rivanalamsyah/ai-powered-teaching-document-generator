@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Node, mergeAttributes } from '@tiptap/core';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Table from '@tiptap/extension-table';
@@ -20,34 +21,96 @@ import {
   Heading2,
   Heading3,
   Highlighter,
+  ImagePlus,
   Italic,
   List,
   ListOrdered,
   ListTodo,
   Redo,
+  Replace,
+  Scissors,
   Sparkles,
   Table as TableIcon,
   Underline as UnderlineIcon,
   Undo,
+  X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
+// Custom Image Extension (zero extra dependency)
+const CustomImage = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: '' },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'img[src]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'img',
+      mergeAttributes(HTMLAttributes, {
+        class: 'max-w-full rounded-lg border border-border my-3 mx-auto block',
+      }),
+    ];
+  },
+});
+
+// Custom Page Break Extension for print & export clarity
+const PageBreak = Node.create({
+  name: 'pageBreak',
+  group: 'block',
+  atom: true,
+  parseHTML() {
+    return [{ tag: 'div[data-page-break="true"]' }];
+  },
+  renderHTML() {
+    return [
+      'div',
+      {
+        'data-page-break': 'true',
+        style: 'page-break-after: always; break-after: page;',
+        class:
+          'my-6 border-t-2 border-dashed border-primary/40 text-center text-[11px] text-muted-foreground pt-1 select-none',
+      },
+      '— Pemisah Halaman (Page Break) —',
+    ];
+  },
+});
 
 interface SmartDocumentEditorProps {
   content: string;
+  headerText?: string;
+  footerText?: string;
   onChange: (html: string) => void;
   onRequestAIRefine?: (selectedText: string) => void;
 }
 
 export function SmartDocumentEditor({
   content,
+  headerText,
+  footerText,
   onChange,
   onRequestAIRefine,
 }: SmartDocumentEditorProps) {
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
+
   const editor = useEditor({
     extensions: [
       StarterKit,
       Underline,
       Highlight,
+      CustomImage,
+      PageBreak,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Table.configure({ resizable: true }),
       TableRow,
@@ -82,9 +145,39 @@ export function SmartDocumentEditor({
     onRequestAIRefine?.(selectedText);
   };
 
+  const handleInsertImage = () => {
+    const url = window.prompt('Masukkan URL gambar (https://...):');
+    if (!url || !url.trim()) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({ type: 'image', attrs: { src: url.trim(), alt: 'Ilustrasi Pembelajaran' } })
+      .run();
+  };
+
+  const handleInsertPageBreak = () => {
+    editor.chain().focus().insertContent({ type: 'pageBreak' }).run();
+  };
+
+  const handleReplaceAll = () => {
+    const q = findQuery.trim();
+    if (!q) return;
+    const currentHtml = editor.getHTML();
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'gi');
+    const matches = currentHtml.match(regex);
+    if (!matches || matches.length === 0) {
+      toast.info(`Teks "${q}" tidak ditemukan.`);
+      return;
+    }
+    const nextHtml = currentHtml.replace(regex, replaceQuery);
+    editor.commands.setContent(nextHtml, true);
+    toast.success(`${matches.length} kemunculan "${q}" berhasil diganti.`);
+  };
+
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
-      {/* Toolbar */}
+      {/* Main Toolbar */}
       <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/40 p-2 no-print">
         <Button type="button" size="icon" variant={editor.isActive('bold') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleBold().run()} title="Tebal">
           <Bold className="h-4 w-4" />
@@ -131,6 +224,12 @@ export function SmartDocumentEditor({
         >
           <TableIcon className="h-4 w-4" />
         </Button>
+        <Button type="button" size="icon" variant="ghost" onClick={handleInsertImage} title="Sisipkan Gambar">
+          <ImagePlus className="h-4 w-4" />
+        </Button>
+        <Button type="button" size="icon" variant="ghost" onClick={handleInsertPageBreak} title="Sisipkan Pemisah Halaman (Page Break)">
+          <Scissors className="h-4 w-4" />
+        </Button>
 
         <span className="h-5 w-px bg-border mx-1" />
 
@@ -152,17 +251,64 @@ export function SmartDocumentEditor({
         <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo">
           <Redo className="h-4 w-4" />
         </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant={findOpen ? 'secondary' : 'ghost'}
+          onClick={() => setFindOpen((o) => !o)}
+          title="Cari & Ganti (Find & Replace)"
+        >
+          <Replace className="h-4 w-4" />
+        </Button>
 
         {onRequestAIRefine && (
           <Button type="button" size="sm" variant="secondary" className="ml-auto" onClick={handleAiSelection}>
             <Sparkles className="h-3.5 w-3.5" />
-            Sempurnakan dengan AI
+            AI Editing
           </Button>
         )}
       </div>
 
+      {/* Find & Replace Bar */}
+      {findOpen && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3 py-2 no-print">
+          <Input
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            placeholder="Cari teks..."
+            className="h-8 w-44 text-xs"
+          />
+          <Input
+            value={replaceQuery}
+            onChange={(e) => setReplaceQuery(e.target.value)}
+            placeholder="Ganti dengan..."
+            className="h-8 w-44 text-xs"
+          />
+          <Button type="button" size="sm" variant="default" className="h-8 text-xs" onClick={handleReplaceAll}>
+            Ganti Semua
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 ml-auto" onClick={() => setFindOpen(false)}>
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
+
+      {/* Document Header Preview */}
+      {headerText && (
+        <div className="border-b border-dashed border-border px-6 sm:px-8 py-2 text-right text-xs text-muted-foreground bg-muted/20">
+          Header: {headerText}
+        </div>
+      )}
+
       {/* Editor Surface */}
       <EditorContent editor={editor} />
+
+      {/* Document Footer Preview */}
+      {footerText && (
+        <div className="border-t border-dashed border-border px-6 sm:px-8 py-2 text-center text-xs text-muted-foreground bg-muted/20">
+          Footer: {footerText}
+        </div>
+      )}
     </div>
   );
 }

@@ -45,11 +45,14 @@ export async function runTeachingAssistantChat(params: {
   const systemInstruction = [
     'Anda adalah EduDoc AI Teaching Assistant — asisten pedagogis profesional untuk guru, dosen, dan instruktur di Indonesia.',
     `Jawab menggunakan ${language === 'en' ? 'English' : 'Bahasa Indonesia'} yang praktis, terstruktur, empatik, dan langsung dapat diterapkan di kelas.`,
+    'BATASAN & INTEGRITAS AKADEMIK WAJIB:',
+    '1. DILARANG mengklaim bahwa suatu dokumen, nomor peraturan, Permendikbudristek, atau regulasi pendidikan tertentu adalah resmi/berlaku kecuali secara eksplisit tercantum dalam dokumen referensi yang diunggah pengguna.',
+    '2. Jika informasi yang tersedia tidak cukup untuk menjawab secara akurat atau membutuhkan verifikasi dokumen resmi, NYATAKAN KETERBATASAN Anda secara jujur dan sarankan pendidik memeriksa referensi resmi atau mengunggah dokumen acuan.',
     context?.educationLevel ? `Jenjang: ${context.educationLevel.toUpperCase()}` : '',
     context?.subject ? `Mata Pelajaran: ${context.subject}` : '',
     context?.gradeLevel ? `Kelas/Semester: ${context.gradeLevel}` : '',
     context?.curriculum ? `Kurikulum: ${context.curriculum}` : '',
-    refContext ? `Konteks Dokumen Referensi:\n${refContext}` : '',
+    refContext ? `Konteks Dokumen Referensi Terunggah:\n${refContext}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -81,10 +84,14 @@ export async function runTeachingAssistantChat(params: {
 }
 
 const REFINE_INSTRUCTIONS: Record<string, string> = {
-  rewrite: 'Tulis ulang teks berikut agar lebih jelas, terstruktur, dan mudah dipahami tanpa mengubah makna inti.',
-  expand: 'Perluas dan perdalam penjelasan teks berikut dengan contoh kontekstual yang relevan untuk pembelajaran.',
-  simplify: 'Sederhanakan bahasa teks berikut agar lebih mudah dipahami oleh peserta didik.',
-  formalize: 'Ubah gaya bahasa teks berikut menjadi bahasa akademis dan formal yang sesuai untuk dokumen resmi pendidikan.',
+  improve_writing: 'Tingkatkan kualitas penulisan teks berikut agar lebih mengalir, tajam, pedagogis, dan profesional tanpa mengubah makna inti.',
+  rewrite: 'Tulis ulang paragraf berikut dengan struktur kalimat yang lebih jelas dan efektif.',
+  summarize: 'Ringkas teks berikut menjadi poin-poin inti yang padat dan mudah dipahami.',
+  expand: 'Perluas dan perdalam penjelasan teks berikut dengan elaborasi konsep dan contoh kontekstual pembelajaran.',
+  fix_grammar: 'Perbaiki tata bahasa, ejaan (EYD V), tanda baca, dan diksi baku Bahasa Indonesia pada teks berikut.',
+  simplify: 'Sederhanakan bahasa teks berikut agar lebih mudah dipahami oleh peserta didik sesuai usianya.',
+  formalize: 'Ubah gaya bahasa teks berikut menjadi bahasa akademis dan formal untuk dokumen resmi pendidikan.',
+  continue_writing: 'Lanjutkan penulisan teks berikut secara koheren dan selaras dengan gaya serta topik paragraf sebelumnya.',
   create_questions: 'Berdasarkan teks berikut, buat 3 pertanyaan pemantik atau latihan pemahaman singkat beserta kunci jawabannya.',
 };
 

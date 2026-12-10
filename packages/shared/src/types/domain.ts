@@ -338,3 +338,24 @@ export interface AcademicScheduleItem extends BaseEntity {
   isVerifiedByTeacher: boolean;
   status: 'planned' | 'completed' | 'rescheduled';
 }
+
+// 19. assistantConversations (Firestore isolated chat history per user)
+export interface AssistantChatMessageItem {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: TimestampISO;
+}
+
+export interface AssistantConversation extends BaseEntity {
+  title: string;
+  messages: AssistantChatMessageItem[];
+  context: {
+    educationLevel?: EducationLevelCode;
+    subject?: string;
+    gradeLevel?: string;
+    curriculum?: CurriculumCode;
+    referenceIds?: string[];
+  };
+  status: 'active' | 'archived';
+}

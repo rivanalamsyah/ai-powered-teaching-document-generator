@@ -70,7 +70,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
   if (!initialized) return <FullscreenLoader />;
   if (!firebaseUser) return <Navigate to="/login" replace />;
   if (userRecord?.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/unauthorized" replace />;
   }
   return <>{children}</>;
 }

@@ -24,13 +24,16 @@ import {
   Highlighter,
   ImagePlus,
   Italic,
+  Link2,
   List,
   ListOrdered,
   ListTodo,
+  Quote,
   Redo,
   Replace,
   Scissors,
   Sparkles,
+  Strikethrough,
   Table as TableIcon,
   Underline as UnderlineIcon,
   Undo,
@@ -40,7 +43,6 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-// Custom Image Extension (zero extra dependency)
 const CustomImage = Node.create({
   name: 'image',
   group: 'block',
@@ -58,13 +60,12 @@ const CustomImage = Node.create({
     return [
       'img',
       mergeAttributes(HTMLAttributes, {
-        class: 'max-w-full rounded-lg border border-border my-3 mx-auto block',
+        class: 'max-w-full rounded-xl border border-border my-4 mx-auto block',
       }),
     ];
   },
 });
 
-// Custom Page Break Extension for print & export clarity
 const PageBreak = Node.create({
   name: 'pageBreak',
   group: 'block',
@@ -79,7 +80,7 @@ const PageBreak = Node.create({
         'data-page-break': 'true',
         style: 'page-break-after: always; break-after: page;',
         class:
-          'my-6 border-t-2 border-dashed border-primary/40 text-center text-[11px] text-muted-foreground pt-1 select-none',
+          'my-6 border-t-2 border-dashed border-primary/35 text-center text-[11px] font-mono text-muted-foreground pt-1.5 select-none',
       },
       '— Pemisah Halaman (Page Break) —',
     ];
@@ -128,7 +129,7 @@ export function SmartDocumentEditor({
     },
     editorProps: {
       attributes: {
-        class: 'edudoc-prose min-h-[540px] p-6 sm:p-8 focus:outline-none',
+        class: 'edudoc-prose min-h-[600px] p-6 sm:p-10 focus:outline-none',
       },
     },
   });
@@ -157,6 +158,17 @@ export function SmartDocumentEditor({
       .run();
   };
 
+  const handleSetLink = () => {
+    const prevUrl = editor.getAttributes('link').href || '';
+    const url = window.prompt('Masukkan tautan URL (https://...):', prevUrl);
+    if (url === null) return;
+    if (url.trim() === '') {
+      editor.chain().focus().extendMarkRange('link').unsetLink().run();
+      return;
+    }
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
+  };
+
   const handleInsertPageBreak = () => {
     editor.chain().focus().insertContent({ type: 'pageBreak' }).run();
   };
@@ -177,94 +189,96 @@ export function SmartDocumentEditor({
     toast.success(`${matches.length} kemunculan "${q}" berhasil diganti.`);
   };
 
+  const tb = (active: boolean) => (active ? 'secondary' : 'ghost') as 'secondary' | 'ghost';
+
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
-      {/* Main Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/40 p-2 no-print">
-        <Button type="button" size="icon" variant={editor.isActive('bold') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleBold().run()} title="Tebal">
-          <Bold className="h-4 w-4" />
+    <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+      {/* Sticky Formatting Toolbar */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-b border-border bg-surface/95 backdrop-blur-sm px-2.5 py-2 no-print">
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()} title="Tebal (Ctrl+B)" aria-label="Tebal">
+          <Bold className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant={editor.isActive('italic') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleItalic().run()} title="Miring">
-          <Italic className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('italic'))} onClick={() => editor.chain().focus().toggleItalic().run()} title="Miring (Ctrl+I)" aria-label="Miring">
+          <Italic className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant={editor.isActive('underline') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Garis Bawah">
-          <UnderlineIcon className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('underline'))} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Garis Bawah" aria-label="Garis Bawah">
+          <UnderlineIcon className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant={editor.isActive('highlight') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleHighlight().run()} title="Sorot">
-          <Highlighter className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('strike'))} onClick={() => editor.chain().focus().toggleStrike().run()} title="Coret" aria-label="Coret">
+          <Strikethrough className="h-3.5 w-3.5" />
         </Button>
-
-        <span className="h-5 w-px bg-border mx-1" />
-
-        <Button type="button" size="icon" variant={editor.isActive('heading', { level: 1 }) ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1">
-          <Heading1 className="h-4 w-4" />
-        </Button>
-        <Button type="button" size="icon" variant={editor.isActive('heading', { level: 2 }) ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading 2">
-          <Heading2 className="h-4 w-4" />
-        </Button>
-        <Button type="button" size="icon" variant={editor.isActive('heading', { level: 3 }) ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title="Heading 3">
-          <Heading3 className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('highlight'))} onClick={() => editor.chain().focus().toggleHighlight().run()} title="Sorot" aria-label="Sorot">
+          <Highlighter className="h-3.5 w-3.5" />
         </Button>
 
         <span className="h-5 w-px bg-border mx-1" />
 
-        <Button type="button" size="icon" variant={editor.isActive('bulletList') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleBulletList().run()} title="Daftar Poin">
-          <List className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('heading', { level: 1 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1" aria-label="Heading 1">
+          <Heading1 className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant={editor.isActive('orderedList') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Daftar Bernomor">
-          <ListOrdered className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading 2" aria-label="Heading 2">
+          <Heading2 className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant={editor.isActive('taskList') ? 'secondary' : 'ghost'} onClick={() => editor.chain().focus().toggleTaskList().run()} title="Checklist">
-          <ListTodo className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-          title="Sisipkan Tabel 3x3"
-        >
-          <TableIcon className="h-4 w-4" />
-        </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={handleInsertImage} title="Sisipkan Gambar">
-          <ImagePlus className="h-4 w-4" />
-        </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={handleInsertPageBreak} title="Sisipkan Pemisah Halaman (Page Break)">
-          <Scissors className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('heading', { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title="Heading 3" aria-label="Heading 3">
+          <Heading3 className="h-3.5 w-3.5" />
         </Button>
 
         <span className="h-5 w-px bg-border mx-1" />
 
-        <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('left').run()} title="Rata Kiri">
-          <AlignLeft className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('bulletList'))} onClick={() => editor.chain().focus().toggleBulletList().run()} title="Daftar Poin" aria-label="Daftar Poin">
+          <List className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('center').run()} title="Rata Tengah">
-          <AlignCenter className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('orderedList'))} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Daftar Bernomor" aria-label="Daftar Bernomor">
+          <ListOrdered className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('right').run()} title="Rata Kanan">
-          <AlignRight className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('taskList'))} onClick={() => editor.chain().focus().toggleTaskList().run()} title="Checklist" aria-label="Checklist">
+          <ListTodo className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Kutipan" aria-label="Kutipan">
+          <Quote className="h-3.5 w-3.5" />
         </Button>
 
         <span className="h-5 w-px bg-border mx-1" />
 
-        <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo">
-          <Undo className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} title="Sisipkan Tabel 3x3" aria-label="Sisipkan Tabel">
+          <TableIcon className="h-3.5 w-3.5" />
         </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo">
-          <Redo className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(editor.isActive('link'))} onClick={handleSetLink} title="Sisipkan Tautan" aria-label="Sisipkan Tautan">
+          <Link2 className="h-3.5 w-3.5" />
         </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant={findOpen ? 'secondary' : 'ghost'}
-          onClick={() => setFindOpen((o) => !o)}
-          title="Cari & Ganti (Find & Replace)"
-        >
-          <Replace className="h-4 w-4" />
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={handleInsertImage} title="Sisipkan Gambar" aria-label="Sisipkan Gambar">
+          <ImagePlus className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={handleInsertPageBreak} title="Pemisah Halaman" aria-label="Pemisah Halaman">
+          <Scissors className="h-3.5 w-3.5" />
+        </Button>
+
+        <span className="h-5 w-px bg-border mx-1" />
+
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('left').run()} title="Rata Kiri" aria-label="Rata Kiri">
+          <AlignLeft className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('center').run()} title="Rata Tengah" aria-label="Rata Tengah">
+          <AlignCenter className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().setTextAlign('right').run()} title="Rata Kanan" aria-label="Rata Kanan">
+          <AlignRight className="h-3.5 w-3.5" />
+        </Button>
+
+        <span className="h-5 w-px bg-border mx-1" />
+
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo" aria-label="Undo">
+          <Undo className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant="ghost" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo" aria-label="Redo">
+          <Redo className="h-3.5 w-3.5" />
+        </Button>
+        <Button type="button" size="icon" className="h-8 w-8" variant={tb(findOpen)} onClick={() => setFindOpen((o) => !o)} title="Cari & Ganti" aria-label="Cari dan Ganti">
+          <Replace className="h-3.5 w-3.5" />
         </Button>
 
         {onRequestAIRefine && (
-          <Button type="button" size="sm" variant="secondary" className="ml-auto" onClick={handleAiSelection}>
+          <Button type="button" size="xs" variant="ai" className="ml-auto" onClick={handleAiSelection}>
             <Sparkles className="h-3.5 w-3.5" />
             AI Editing
           </Button>
@@ -273,7 +287,7 @@ export function SmartDocumentEditor({
 
       {/* Find & Replace Bar */}
       {findOpen && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/30 px-3 py-2 no-print">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2 no-print">
           <Input
             value={findQuery}
             onChange={(e) => setFindQuery(e.target.value)}
@@ -286,10 +300,10 @@ export function SmartDocumentEditor({
             placeholder="Ganti dengan..."
             className="h-8 w-44 text-xs"
           />
-          <Button type="button" size="sm" variant="default" className="h-8 text-xs" onClick={handleReplaceAll}>
+          <Button type="button" size="xs" onClick={handleReplaceAll}>
             Ganti Semua
           </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 ml-auto" onClick={() => setFindOpen(false)}>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 ml-auto" onClick={() => setFindOpen(false)} aria-label="Tutup cari dan ganti">
             <X className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -297,18 +311,18 @@ export function SmartDocumentEditor({
 
       {/* Document Header Preview */}
       {headerText && (
-        <div className="border-b border-dashed border-border px-6 sm:px-8 py-2 text-right text-xs text-muted-foreground bg-muted/20">
-          Header: {headerText}
+        <div className="border-b border-dashed border-border/80 px-6 sm:px-10 py-2.5 text-right text-[11px] font-mono text-muted-foreground bg-surface/50">
+          {headerText}
         </div>
       )}
 
-      {/* Editor Surface */}
+      {/* Editorial Document Surface */}
       <EditorContent editor={editor} />
 
       {/* Document Footer Preview */}
       {footerText && (
-        <div className="border-t border-dashed border-border px-6 sm:px-8 py-2 text-center text-xs text-muted-foreground bg-muted/20">
-          Footer: {footerText}
+        <div className="border-t border-dashed border-border/80 px-6 sm:px-10 py-2.5 text-center text-[11px] font-mono text-muted-foreground bg-surface/50">
+          {footerText}
         </div>
       )}
     </div>

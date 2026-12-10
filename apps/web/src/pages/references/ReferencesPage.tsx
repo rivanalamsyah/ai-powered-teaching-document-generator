@@ -7,8 +7,6 @@ import {
   Edit3,
   Eye,
   FileSearch,
-  Loader2,
-  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -20,11 +18,18 @@ import {
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { catalogService } from '@/services/catalogService';
-import { ConfirmDialog, EmptyState, PageHeader } from '@/components/common/CommonUI';
-import { Button } from '@/components/ui/button';
+import {
+  ConfirmDialog,
+  EmptyState,
+  FileTypeIcon,
+  FilterBar,
+  PageContainer,
+  PageHeader,
+} from '@/components/common/CommonUI';
+import { Button, IconButton } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge, Skeleton } from '@/components/ui/badge';
-import { Input, Label, Select } from '@/components/ui/input';
+import { Badge, Skeleton, StatusBadge } from '@/components/ui/badge';
+import { FormField, Input, Label, SearchInput, Select } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -43,6 +48,10 @@ const REFERENCE_CATEGORIES = [
   'Lainnya',
 ];
 
+function getExtFromName(name: string): string {
+  return name.split('.').pop()?.toLowerCase() || 'file';
+}
+
 export function ReferencesPage() {
   const uid = useAuthStore((s) => s.firebaseUser?.uid);
   const navigate = useNavigate();
@@ -51,7 +60,6 @@ export function ReferencesPage() {
 
   const [uploadCategory, setUploadCategory] = useState(REFERENCE_CATEGORIES[0]!);
   const [uploading, setUploading] = useState(false);
-
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
@@ -83,7 +91,7 @@ export function ReferencesPage() {
   const deleteMutation = useMutation({
     mutationFn: (item: UploadedReference) => catalogService.deleteReference(item),
     onSuccess: () => {
-      toast.success('Referensi berhasil dihapus dari Storage dan Firestore.');
+      toast.success('Referensi berhasil dihapus.');
       setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ['references', uid] });
     },
@@ -110,7 +118,7 @@ export function ReferencesPage() {
       const url = await catalogService.getReferenceDownloadUrl(item.storagePath);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch {
-      toast.error('Gagal mengambil tautan unduh dari Firebase Storage.');
+      toast.error('File asli hanya dapat diunduh apabila Firebase Storage aktif.');
     }
   };
 
@@ -128,10 +136,11 @@ export function ReferencesPage() {
   }, [categoryFilter, references, search]);
 
   return (
-    <div>
+    <PageContainer>
       <PageHeader
         title="Reference Manager & AI Document Reader"
-        description="Unggah PDF, DOCX, XLSX, atau TXT (maks 10MB) dengan isolasi pengguna ketat. Ekstrak teks otomatis dan gunakan langsung sebagai konteks AI."
+        description="Unggah PDF, DOCX, XLSX, atau TXT (maks. 10MB) dengan isolasi kepemilikan per pengguna. Gunakan langsung sebagai konteks akurat untuk AI."
+        badge={<Badge variant="secondary">{filtered.length} referensi</Badge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select
@@ -151,25 +160,21 @@ export function ReferencesPage() {
               className="hidden"
               onChange={handleFileChange}
             />
-            <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            <Button variant="ai" onClick={() => fileInputRef.current?.click()} loading={uploading}>
+              {!uploading && <Upload className="h-4 w-4" />}
               {uploading ? 'Mengekstrak...' : 'Unggah File'}
             </Button>
           </div>
         }
       />
 
-      {/* Search & Category Filter */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
-        <div className="relative flex-1 max-w-md">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama file, ringkasan, atau topik kunci..."
-            className="pl-9"
-          />
-        </div>
+      <FilterBar className="flex flex-col sm:flex-row gap-3 space-y-0">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Cari nama file, ringkasan, atau topik kunci..."
+          className="flex-1 max-w-md"
+        />
         <Select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
@@ -180,20 +185,20 @@ export function ReferencesPage() {
             <option key={c} value={c}>{c}</option>
           ))}
         </Select>
-      </div>
+      </FilterBar>
 
       {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-32 w-full" />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-44 rounded-xl" />
+          <Skeleton className="h-44 rounded-xl" />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<FileSearch className="h-6 w-6" />}
           title="Belum ada dokumen referensi"
-          description="Unggah file PDF, DOCX, XLSX, atau TXT (CP Kurikulum, silabus, buku ajar, atau data nilai). AI akan mengekstrak teksnya secara otomatis."
+          description="Unggah CP Kurikulum, silabus, buku ajar, atau data evaluasi (PDF, DOCX, XLSX, TXT) untuk dijadikan konteks AI."
           action={
-            <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+            <Button variant="ai" onClick={() => fileInputRef.current?.click()} loading={uploading}>
               <Upload className="h-4 w-4" />
               Unggah File Pertama
             </Button>
@@ -202,34 +207,26 @@ export function ReferencesPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((item) => (
-            <Card key={item.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Badge variant="outline" className="text-[10px]">
-                        {item.category || 'Kurikulum & CP'}
-                      </Badge>
-                      <Badge
-                        variant={
-                          item.status === 'ready'
-                            ? 'success'
-                            : item.status === 'failed'
-                              ? 'destructive'
-                              : 'warning'
-                        }
-                      >
-                        {item.status}
-                      </Badge>
+            <Card key={item.id} className="flex flex-col justify-between">
+              <CardHeader className="pb-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface border border-border shrink-0">
+                    <FileTypeIcon format={getExtFromName(item.fileName)} className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <Badge variant="outline" className="text-[10px]">Materi Pengguna</Badge>
+                      <Badge variant="secondary" className="text-[10px]">{item.category || 'Kurikulum & CP'}</Badge>
+                      <StatusBadge status={item.status} />
                     </div>
-                    <CardTitle className="truncate">{item.fileName}</CardTitle>
-                    <CardDescription>
+                    <CardTitle className="text-sm truncate">{item.fileName}</CardTitle>
+                    <CardDescription className="text-xs">
                       {(item.sizeBytes / 1024).toFixed(1)} KB • {item.pageCount || 1} hal/sheet
                     </CardDescription>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-3 pt-0">
                 <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
                   {item.summary || item.errorMessage || 'Sedang memproses ekstraksi teks...'}
                 </p>
@@ -237,58 +234,55 @@ export function ReferencesPage() {
                 {item.keyTopics.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {item.keyTopics.map((topic) => (
-                      <Badge key={topic} variant="secondary" className="text-[10px]">
+                      <Badge key={topic} variant="outline" className="text-[10px]">
                         {topic}
                       </Badge>
                     ))}
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/70">
                   {item.status === 'ready' ? (
                     <Button
-                      size="sm"
-                      variant="default"
+                      size="xs"
+                      variant="ai"
                       onClick={() => {
                         setGenerateFromRef(item);
                         setSelectedGenerator('modul-ajar');
                       }}
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkles className="h-3 w-3" />
                       Buat Dokumen AI
                     </Button>
                   ) : (
                     <span />
                   )}
 
-                  <div className="flex items-center gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => setPreviewTarget(item)} title="Pratinjau Teks">
+                  <div className="flex items-center gap-0.5">
+                    <IconButton label="Pratinjau Teks" className="h-8 w-8" onClick={() => setPreviewTarget(item)}>
                       <Eye className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
+                    </IconButton>
+                    <IconButton
+                      label="Ubah Nama & Kategori"
+                      className="h-8 w-8"
                       onClick={() => {
                         setRenameTarget(item);
                         setRenameName(item.fileName);
                         setRenameCategory(item.category || REFERENCE_CATEGORIES[0]!);
                       }}
-                      title="Ubah Nama & Kategori"
                     >
                       <Edit3 className="h-4 w-4" />
-                    </Button>
-                    <Button size="icon" variant="ghost" onClick={() => handleDownloadOriginal(item)} title="Unduh File Asli">
+                    </IconButton>
+                    <IconButton label="Unduh File Asli" className="h-8 w-8" onClick={() => handleDownloadOriginal(item)}>
                       <Download className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="text-destructive"
+                    </IconButton>
+                    <IconButton
+                      label="Hapus Referensi"
+                      className="h-8 w-8 text-destructive hover:text-destructive"
                       onClick={() => setDeleteTarget(item)}
-                      title="Hapus"
                     >
                       <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </IconButton>
                   </div>
                 </div>
               </CardContent>
@@ -307,13 +301,13 @@ export function ReferencesPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-xs">
-            <div className="rounded-lg bg-secondary/40 p-3">
-              <p className="font-semibold mb-1">Ringkasan AI:</p>
-              <p className="text-muted-foreground">{previewTarget?.summary || '-'}</p>
+            <div className="rounded-xl bg-secondary/40 p-3.5">
+              <p className="font-semibold mb-1 text-foreground">Ringkasan AI:</p>
+              <p className="text-muted-foreground leading-relaxed">{previewTarget?.summary || '-'}</p>
             </div>
             <div>
-              <p className="font-semibold mb-1">Teks Hasil Ekstraksi:</p>
-              <div className="max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 p-3 whitespace-pre-wrap font-mono text-[11px]">
+              <p className="font-semibold mb-1.5 text-foreground">Teks Hasil Ekstraksi:</p>
+              <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-surface p-3.5 whitespace-pre-wrap font-mono text-[11px]">
                 {previewTarget?.extractedText || 'Belum ada teks terekstrak.'}
               </div>
             </div>
@@ -328,37 +322,34 @@ export function ReferencesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Rename & Categorize Dialog */}
+      {/* Rename Dialog */}
       <Dialog open={Boolean(renameTarget)} onOpenChange={(o) => !o && setRenameTarget(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Ubah Nama & Kategori Referensi</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
+            <FormField>
               <Label>Nama Referensi</Label>
               <Input value={renameName} onChange={(e) => setRenameName(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Kategori</Label>
               <Select value={renameCategory} onChange={(e) => setRenameCategory(e.target.value)}>
                 {REFERENCE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRenameTarget(null)}>Batal</Button>
             <Button
-              disabled={!renameName.trim() || renameMutation.isPending}
+              disabled={!renameName.trim()}
+              loading={renameMutation.isPending}
               onClick={() =>
                 renameTarget &&
-                renameMutation.mutate({
-                  id: renameTarget.id,
-                  fileName: renameName,
-                  category: renameCategory,
-                })
+                renameMutation.mutate({ id: renameTarget.id, fileName: renameName, category: renameCategory })
               }
             >
               Simpan
@@ -367,29 +358,27 @@ export function ReferencesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Create AI Document From Reference Dialog */}
+      {/* Generate From Reference Dialog */}
       <Dialog open={Boolean(generateFromRef)} onOpenChange={(o) => !o && setGenerateFromRef(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Buat Dokumen Baru dari Referensi</DialogTitle>
             <DialogDescription>
-              Pilih jenis dokumen pembelajaran yang ingin dibuat menggunakan <strong>{generateFromRef?.fileName}</strong> sebagai sumber konteks AI.
+              Gunakan <strong>{generateFromRef?.fileName}</strong> sebagai sumber konteks AI.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
+          <FormField>
             <Label>Pilih Generator AI</Label>
-            <Select
-              value={selectedGenerator}
-              onChange={(e) => setSelectedGenerator(e.target.value as GeneratorModuleId)}
-            >
+            <Select value={selectedGenerator} onChange={(e) => setSelectedGenerator(e.target.value as GeneratorModuleId)}>
               {GENERATOR_MODULES.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </Select>
-          </div>
+          </FormField>
           <DialogFooter>
             <Button variant="outline" onClick={() => setGenerateFromRef(null)}>Batal</Button>
             <Button
+              variant="ai"
               onClick={() => {
                 if (!generateFromRef) return;
                 navigate(`/generators/${selectedGenerator}?referenceId=${generateFromRef.id}`);
@@ -406,13 +395,13 @@ export function ReferencesPage() {
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="Hapus Dokumen Referensi?"
-        description={`File "${deleteTarget?.fileName}" akan dihapus dari Firebase Storage dan daftar referensi Anda.`}
+        description={`File "${deleteTarget?.fileName}" akan dihapus permanen dari daftar referensi Anda.`}
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleteTarget) deleteMutation.mutate(deleteTarget);
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

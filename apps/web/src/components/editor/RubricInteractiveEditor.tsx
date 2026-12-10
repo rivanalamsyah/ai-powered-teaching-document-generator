@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, Plus, Save, Trash2 } from 'lucide-react';
 import type { RubricOutput } from '@edudoc/shared';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Textarea } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -105,17 +105,16 @@ export function RubricInteractiveEditor({
 
   return (
     <div className="space-y-4">
-      {/* Live Score Calculator Banner */}
-      <Card className="border-primary/30 bg-secondary/30">
-        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card className="border-primary/25 bg-secondary/35">
+        <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shrink-0">
               <Calculator className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-semibold">Kalkulator Nilai Rubrik Otomatis</p>
+              <p className="font-display text-sm font-semibold text-foreground">Kalkulator Nilai Rubrik Otomatis</p>
               <p className="text-xs text-muted-foreground">
-                Klik level capaian pada setiap baris kriteria untuk menghitung nilai akhir siswa secara instan.
+                Klik level capaian pada setiap baris kriteria untuk simulasi nilai akhir siswa secara instan.
               </p>
             </div>
           </div>
@@ -124,49 +123,48 @@ export function RubricInteractiveEditor({
               Total Bobot: {totalWeight}%
             </Badge>
             <div className="text-right">
-              <p className="text-2xl font-bold text-primary leading-none">{calculatedScore}</p>
+              <p className="font-display text-2xl font-bold text-primary leading-none tabular-nums">{calculatedScore}</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">{predicate}</p>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Editable Rubric Matrix */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <CardTitle>Tabel Rubrik Interaktif</CardTitle>
-            <CardDescription>Sunting kriteria, indikator, bobot, dan deskriptor secara langsung.</CardDescription>
+            <CardDescription className="text-xs">Sunting kriteria, indikator, bobot, dan deskriptor secara langsung.</CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={addCriterion}>
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Tambah Kriteria
             </Button>
-            <Button size="sm" onClick={() => onApplyRubric(rubric)}>
-              <Save className="h-4 w-4" />
+            <Button size="sm" variant="ai" onClick={() => onApplyRubric(rubric)}>
+              <Save className="h-3.5 w-3.5" />
               Terapkan ke Dokumen
             </Button>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
           <table className="w-full text-xs border-t border-border">
-            <thead className="bg-muted/50">
+            <thead className="bg-surface/80 text-muted-foreground">
               <tr>
-                <th className="p-3 text-left min-w-[180px]">Kriteria & Indikator</th>
-                <th className="p-3 text-left w-24">Bobot (%)</th>
+                <th className="p-3 text-left min-w-[190px] font-semibold">Kriteria & Indikator</th>
+                <th className="p-3 text-left w-24 font-semibold">Bobot (%)</th>
                 {rubric.skalaPenilaian.map((s) => (
-                  <th key={s.level} className="p-3 text-left min-w-[170px]">
+                  <th key={s.level} className="p-3 text-left min-w-[170px] font-semibold">
                     {s.label} ({s.rentangSkor})
                   </th>
                 ))}
-                <th className="p-3 text-center w-28">Simulasi Skor</th>
+                <th className="p-3 text-center w-28 font-semibold">Simulasi</th>
                 <th className="p-3 w-12" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border/80">
               {rubric.kriteria.map((k, idx) => (
-                <tr key={idx} className="align-top">
+                <tr key={idx} className="align-top hover:bg-muted/20">
                   <td className="p-2.5 space-y-1.5">
                     <Input
                       value={k.namaKriteria}
@@ -187,7 +185,7 @@ export function RubricInteractiveEditor({
                       max={100}
                       value={k.bobotPersen}
                       onChange={(e) => updateCriterion(idx, { bobotPersen: Number(e.target.value) })}
-                      className="h-8 text-xs"
+                      className="h-8 text-xs font-mono"
                     />
                   </td>
                   {rubric.skalaPenilaian.map((s) => {
@@ -210,7 +208,7 @@ export function RubricInteractiveEditor({
                           key={s.level}
                           type="button"
                           onClick={() => setSelectedLevels((prev) => ({ ...prev, [idx]: s.level }))}
-                          className={`px-2 py-1 rounded text-[11px] font-medium border cursor-pointer ${
+                          className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border cursor-pointer transition-colors ${
                             (selectedLevels[idx] ?? maxLevel) === s.level
                               ? 'bg-primary text-primary-foreground border-primary'
                               : 'bg-card border-border hover:bg-muted'
@@ -222,15 +220,14 @@ export function RubricInteractiveEditor({
                     </div>
                   </td>
                   <td className="p-2.5 text-center">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 text-destructive"
+                    <IconButton
+                      label="Hapus kriteria"
+                      className="h-8 w-8 text-destructive hover:text-destructive"
                       onClick={() => removeCriterion(idx)}
                       disabled={rubric.kriteria.length <= 1}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    </IconButton>
                   </td>
                 </tr>
               ))}

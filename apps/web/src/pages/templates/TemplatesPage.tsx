@@ -2,20 +2,24 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { LayoutTemplate, Plus, Search, Star } from 'lucide-react';
+import { ArrowRight, Eye, LayoutTemplate, Plus, Sparkles, Star } from 'lucide-react';
 import {
   GENERATOR_MODULES,
   MODULE_MAP,
+  type DocumentTemplate,
   type EducationLevelCode,
   type GeneratorModuleId,
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { catalogService } from '@/services/catalogService';
 import { authService } from '@/services/authService';
-import { EmptyState, PageHeader } from '@/components/common/CommonUI';
+import { EmptyState, FilterBar, PageContainer, PageHeader } from '@/components/common/CommonUI';
+import { ModuleIcon } from '@/components/common/ModuleIcon';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, IconButton } from '@/components/ui/button';
+import { FormField, Input, Label, SearchInput, Select, Textarea } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/tabs';
 import {
   Dialog,
   DialogContent,
@@ -24,18 +28,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input, Label, Select, Textarea } from '@/components/ui/input';
 
-const TEMPLATE_GROUPS: Array<{ id: string; label: string; moduleIds?: GeneratorModuleId[] }> = [
-  { id: 'all', label: 'Semua Template' },
-  { id: 'modul-ajar', label: 'Modul Ajar', moduleIds: ['modul-ajar'] },
-  { id: 'rpp', label: 'RPP', moduleIds: ['rpp'] },
-  { id: 'lkpd', label: 'LKPD', moduleIds: ['lkpd'] },
-  { id: 'soal', label: 'Soal & Asesmen', moduleIds: ['assessment', 'question-bank', 'quiz', 'hots-questions'] },
-  { id: 'rubrik', label: 'Rubrik', moduleIds: ['rubric'] },
-  { id: 'materi', label: 'Materi & Bahan Ajar', moduleIds: ['teaching-materials'] },
-  { id: 'prota', label: 'Prota & Promes', moduleIds: ['prota-promes', 'academic-planner'] },
-  { id: 'laporan', label: 'Laporan & Jurnal', moduleIds: ['student-report', 'teaching-journal', 'remedial-enrichment'] },
+const TEMPLATE_GROUPS: Array<{ value: string; label: string; moduleIds?: GeneratorModuleId[] }> = [
+  { value: 'all', label: 'Semua' },
+  { value: 'modul-ajar', label: 'Modul Ajar', moduleIds: ['modul-ajar'] },
+  { value: 'rpp', label: 'RPP', moduleIds: ['rpp'] },
+  { value: 'lkpd', label: 'LKPD', moduleIds: ['lkpd'] },
+  { value: 'soal', label: 'Soal & Asesmen', moduleIds: ['assessment', 'question-bank', 'quiz', 'hots-questions'] },
+  { value: 'rubrik', label: 'Rubrik', moduleIds: ['rubric'] },
+  { value: 'materi', label: 'Bahan Ajar', moduleIds: ['teaching-materials'] },
+  { value: 'prota', label: 'Prota & Promes', moduleIds: ['prota-promes', 'academic-planner'] },
+  { value: 'laporan', label: 'Laporan', moduleIds: ['student-report', 'teaching-journal', 'remedial-enrichment'] },
 ];
 
 export function TemplatesPage() {
@@ -45,6 +48,9 @@ export function TemplatesPage() {
 
   const [groupFilter, setGroupFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<DocumentTemplate | null>(null);
+
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -94,8 +100,9 @@ export function TemplatesPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const activeGroup = TEMPLATE_GROUPS.find((g) => g.id === groupFilter);
+    const activeGroup = TEMPLATE_GROUPS.find((g) => g.value === groupFilter);
     return templates.filter((t) => {
+      if (onlyFavorites && !favoriteIds.has(t.id)) return false;
       const groupOk = !activeGroup?.moduleIds || activeGroup.moduleIds.includes(t.moduleType);
       const qOk =
         !q ||
@@ -104,97 +111,111 @@ export function TemplatesPage() {
         t.tags.some((tag) => tag.toLowerCase().includes(q));
       return groupOk && qOk;
     });
-  }, [groupFilter, search, templates]);
+  }, [favoriteIds, groupFilter, onlyFavorites, search, templates]);
 
   return (
-    <div>
+    <PageContainer>
       <PageHeader
         title="Perpustakaan Template Dokumen"
-        description="Template siap pakai untuk Modul Ajar, RPP, LKPD, Soal, Rubrik, Materi, Prota & Promes, serta Laporan Siswa."
+        description="Jelajahi, pratinjau struktur, favoritkan, atau buat template kustom untuk Modul Ajar, RPP, LKPD, Soal, Rubrik, dan Laporan."
+        badge={<Badge variant="secondary">{filtered.length} template</Badge>}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button variant="ai" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
             Buat Template Kustom
           </Button>
         }
       />
 
-      {/* Category Pills + Search */}
-      <div className="flex flex-col gap-3 mb-6">
-        <div className="flex flex-wrap gap-1.5">
-          {TEMPLATE_GROUPS.map((g) => (
-            <Button
-              key={g.id}
-              size="sm"
-              variant={groupFilter === g.id ? 'default' : 'outline'}
-              onClick={() => setGroupFilter(g.id)}
-            >
-              {g.label}
-            </Button>
-          ))}
-        </div>
-        <div className="relative max-w-sm">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
+      <FilterBar>
+        <SegmentedControl
+          value={groupFilter}
+          onChange={setGroupFilter}
+          options={TEMPLATE_GROUPS.map((g) => ({ value: g.value, label: g.label }))}
+        />
+        <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between pt-2 border-t border-border/70">
+          <SearchInput
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari template berdasarkan nama atau tag..."
-            className="pl-9"
+            onChange={setSearch}
+            placeholder="Cari template berdasarkan nama, topik, atau tag..."
+            className="w-full sm:max-w-sm"
           />
+          <Button
+            size="sm"
+            variant={onlyFavorites ? 'default' : 'outline'}
+            onClick={() => setOnlyFavorites((v) => !v)}
+          >
+            <Star className={`h-3.5 w-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
+            {onlyFavorites ? 'Hanya Favorit' : 'Template Favorit'}
+          </Button>
         </div>
-      </div>
+      </FilterBar>
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
+          <Skeleton className="h-52 rounded-xl" />
+          <Skeleton className="h-52 rounded-xl" />
+          <Skeleton className="h-52 rounded-xl" />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<LayoutTemplate className="h-6 w-6" />}
           title="Belum ada template di kategori ini"
-          description="Jalankan script seed Firestore (npm run seed) untuk mengisi template standar atau buat template kustom Anda sendiri."
-          action={<Button onClick={() => setCreateOpen(true)}>Buat Template Kustom</Button>}
+          description="Buat template kustom sesuai format satuan pendidikan Anda atau pilih kategori lainnya."
+          action={<Button variant="ai" onClick={() => setCreateOpen(true)}>Buat Template Kustom</Button>}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((tpl) => {
             const isFav = favoriteIds.has(tpl.id);
+            const mod = MODULE_MAP[tpl.moduleType];
             return (
-              <Card key={tpl.id} className="flex flex-col justify-between">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <Badge variant="secondary">{MODULE_MAP[tpl.moduleType]?.shortName || tpl.moduleType}</Badge>
-                    <button
-                      type="button"
+              <Card key={tpl.id} interactive className="flex flex-col justify-between">
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-primary">
+                        <ModuleIcon name={mod?.icon || 'FileText'} className="h-4 w-4" />
+                      </span>
+                      <Badge variant="secondary">{mod?.shortName || tpl.moduleType}</Badge>
+                    </div>
+                    <IconButton
+                      label="Favoritkan template"
+                      className="h-8 w-8"
                       onClick={() => toggleFavorite(tpl.id)}
-                      className="p-1 rounded-md hover:bg-muted cursor-pointer"
-                      aria-label="Favoritkan template"
                     >
                       <Star className={`h-4 w-4 ${isFav ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} />
-                    </button>
+                    </IconButton>
                   </div>
-                  <CardTitle>{tpl.name}</CardTitle>
-                  <CardDescription>{tpl.description}</CardDescription>
+                  <CardTitle className="text-sm">{tpl.name}</CardTitle>
+                  <CardDescription className="text-xs line-clamp-2">{tpl.description}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-3 pt-0">
                   {tpl.structurePreset.length > 0 && (
-                    <div className="text-[11px] text-muted-foreground">
-                      <span className="font-medium text-foreground">Struktur: </span>
+                    <div className="rounded-lg bg-surface/80 border border-border/60 p-2.5 text-[11px] text-muted-foreground line-clamp-2">
+                      <span className="font-semibold text-foreground">Struktur: </span>
                       {tpl.structurePreset.join(' → ')}
                     </div>
                   )}
                   <div className="flex flex-wrap gap-1">
-                    {tpl.tags.map((tag) => (
+                    {tpl.tags.slice(0, 4).map((tag) => (
                       <Badge key={tag} variant="outline" className="text-[10px]">
                         {tag}
                       </Badge>
                     ))}
                   </div>
-                  <Button asChild className="w-full" size="sm">
-                    <Link to={`/generators/${tpl.moduleType}?templateId=${tpl.id}`}>Gunakan Template</Link>
-                  </Button>
+                  <div className="flex items-center gap-2 pt-2 border-t border-border/70">
+                    <Button size="sm" variant="outline" onClick={() => setPreviewTarget(tpl)}>
+                      <Eye className="h-3.5 w-3.5" />
+                      Detail
+                    </Button>
+                    <Button asChild size="sm" variant="ai" className="flex-1">
+                      <Link to={`/generators/${tpl.moduleType}?templateId=${tpl.id}`}>
+                        Gunakan
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -202,26 +223,65 @@ export function TemplatesPage() {
         </div>
       )}
 
+      {/* Template Detail Preview Dialog */}
+      <Dialog open={Boolean(previewTarget)} onOpenChange={(o) => !o && setPreviewTarget(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{previewTarget?.name}</DialogTitle>
+            <DialogDescription>{previewTarget?.description}</DialogDescription>
+          </DialogHeader>
+          {previewTarget && (
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="secondary">{MODULE_MAP[previewTarget.moduleType]?.name}</Badge>
+                <Badge variant="outline" className="uppercase">Jenjang: {previewTarget.educationLevelCode}</Badge>
+                <Badge variant="outline">{previewTarget.isPublic ? 'Template Resmi' : 'Template Kustom'}</Badge>
+              </div>
+              <div className="rounded-xl border border-border bg-surface/60 p-4 space-y-2">
+                <p className="font-semibold text-foreground">Susunan Bagian Dokumen</p>
+                <ol className="list-decimal pl-4 space-y-1 text-muted-foreground">
+                  {previewTarget.structurePreset.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewTarget(null)}>Tutup</Button>
+            {previewTarget && (
+              <Button asChild variant="ai">
+                <Link to={`/generators/${previewTarget.moduleType}?templateId=${previewTarget.id}`}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Gunakan Template Ini
+                </Link>
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Custom Template Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Buat Template Kustom</DialogTitle>
             <DialogDescription>Simpan konfigurasi template untuk digunakan kembali di kelas Anda.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label>Nama Template</Label>
+          <div className="space-y-3.5">
+            <FormField>
+              <Label>Nama Template *</Label>
               <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Contoh: Modul Ajar Informatika Fase E" />
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Modul Generator</Label>
               <Select value={newModule} onChange={(e) => setNewModule(e.target.value as GeneratorModuleId)}>
                 {GENERATOR_MODULES.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Jenjang</Label>
               <Select value={newLevel} onChange={(e) => setNewLevel(e.target.value as EducationLevelCode | 'all')}>
                 <option value="all">Semua Jenjang</option>
@@ -231,23 +291,20 @@ export function TemplatesPage() {
                 <option value="smk">SMK</option>
                 <option value="pt">Perguruan Tinggi</option>
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Deskripsi</Label>
               <Textarea value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Jelaskan kegunaan dan struktur template ini..." />
-            </div>
+            </FormField>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Batal</Button>
-            <Button
-              disabled={!newName.trim() || createMutation.isPending}
-              onClick={() => createMutation.mutate()}
-            >
+            <Button variant="ai" disabled={!newName.trim()} loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
               Simpan Template
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageContainer>
   );
 }

@@ -4,11 +4,13 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { AlertCircle, BookOpenCheck, CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import { authService, formatFirebaseAuthError } from '@/services/authService';
+import { AuthLayout } from '@/components/auth/AuthLayout';
+import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
+import { ErrorState, SuccessState } from '@/components/common/CommonUI';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Label } from '@/components/ui/input';
+import { FormError, FormField, Input, Label } from '@/components/ui/input';
 
 const resetSchema = z
   .object({
@@ -29,16 +31,20 @@ export function ResetPasswordPage() {
   const [targetEmail, setTargetEmail] = useState('');
   const [codeError, setCodeError] = useState('');
   const [completed, setCompleted] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
+    watch,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<ResetForm>({ resolver: zodResolver(resetSchema) });
+  } = useForm<ResetForm>({ resolver: zodResolver(resetSchema), mode: 'onChange' });
+
+  const watchedPassword = watch('password', '');
 
   useEffect(() => {
     if (!oobCode) {
-      setCodeError('Kode reset kata sandi tidak ditemukan pada tautan. Silakan minta tautan baru.');
+      setCodeError('Kode reset kata sandi tidak ditemukan atau sudah kedaluwarsa. Silakan minta tautan baru.');
       setVerifying(false);
       return;
     }
@@ -65,63 +71,79 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="flex items-center gap-2 text-primary mb-1">
-            <BookOpenCheck className="h-6 w-6" />
-            <span className="font-bold text-lg">EduDoc AI</span>
-          </div>
-          <CardTitle className="text-2xl">Atur Ulang Kata Sandi</CardTitle>
-          <CardDescription>
-            {targetEmail ? `Buat kata sandi baru untuk ${targetEmail}` : 'Verifikasi tautan pengaturan ulang kata sandi Anda.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {verifying ? (
-            <div className="py-8 flex flex-col items-center gap-3 text-sm text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              Memverifikasi tautan reset...
+    <AuthLayout
+      title="Atur Ulang Kata Sandi"
+      description={
+        targetEmail
+          ? `Buat kata sandi baru yang kuat untuk akun ${targetEmail}.`
+          : 'Memverifikasi validitas tautan pemulihan kata sandi Anda.'
+      }
+    >
+      {verifying ? (
+        <div className="py-10 flex flex-col items-center gap-3 text-sm text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <span>Memverifikasi tautan reset...</span>
+        </div>
+      ) : codeError ? (
+        <div className="space-y-4">
+          <ErrorState title="Tautan Tidak Valid / Kedaluwarsa" description={codeError} />
+          <Button asChild className="w-full">
+            <Link to="/forgot-password">Minta Tautan Reset Baru</Link>
+          </Button>
+        </div>
+      ) : completed ? (
+        <SuccessState
+          title="Kata Sandi Berhasil Diperbarui"
+          description="Akun Anda sekarang aman menggunakan kata sandi baru. Silakan masuk kembali."
+          action={
+            <Button asChild variant="ai" className="w-full">
+              <Link to="/login">Masuk Sekarang</Link>
+            </Button>
+          }
+        />
+      ) : (
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <FormField>
+            <Label htmlFor="password">Kata Sandi Baru</Label>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Minimal 8 karakter"
+                className="pr-10"
+                {...register('password')}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
-          ) : codeError ? (
-            <div className="text-center py-4 space-y-3">
-              <AlertCircle className="h-10 w-10 text-destructive mx-auto" />
-              <p className="text-sm font-medium text-foreground">{codeError}</p>
-              <Button asChild className="w-full">
-                <Link to="/forgot-password">Minta Tautan Reset Baru</Link>
-              </Button>
-            </div>
-          ) : completed ? (
-            <div className="text-center py-4 space-y-3">
-              <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
-              <p className="text-sm font-semibold">Kata Sandi Berhasil Diubah!</p>
-              <p className="text-xs text-muted-foreground">
-                Anda sekarang dapat masuk menggunakan kata sandi baru.
-              </p>
-              <Button asChild className="w-full">
-                <Link to="/login">Masuk Sekarang</Link>
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="password">Kata Sandi Baru</Label>
-                <Input id="password" type="password" placeholder="Minimal 8 karakter" {...register('password')} />
-                {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="confirmPassword">Konfirmasi Kata Sandi Baru</Label>
-                <Input id="confirmPassword" type="password" placeholder="Ulangi kata sandi baru" {...register('confirmPassword')} />
-                {errors.confirmPassword && <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>}
-              </div>
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                Simpan Kata Sandi Baru
-              </Button>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+            <FormError message={errors.password?.message} />
+          </FormField>
+
+          <PasswordStrengthMeter password={watchedPassword} />
+
+          <FormField>
+            <Label htmlFor="confirmPassword">Konfirmasi Kata Sandi Baru</Label>
+            <Input
+              id="confirmPassword"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Ulangi kata sandi baru"
+              {...register('confirmPassword')}
+            />
+            <FormError message={errors.confirmPassword?.message} />
+          </FormField>
+
+          <Button type="submit" variant="ai" className="w-full" size="lg" loading={isSubmitting}>
+            {!isSubmitting && <KeyRound className="h-4 w-4" />}
+            Simpan Kata Sandi Baru
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

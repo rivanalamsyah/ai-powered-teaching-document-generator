@@ -1,23 +1,26 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
+  Award,
   CheckCircle2,
   ExternalLink,
-  Loader2,
   Lock,
   Plus,
   ShieldCheck,
   Sparkles,
   Trash2,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
 import type { CurriculumCode, EducationLevelCode } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { documentService } from '@/services/documentService';
-import { PageHeader } from '@/components/common/CommonUI';
-import { Button } from '@/components/ui/button';
+import { MetricCard, PageContainer, PageHeader } from '@/components/common/CommonUI';
+import { ChartContainer, ScoreDistributionBars } from '@/components/common/Charts';
+import { Button, IconButton } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import { FormField, Input, Label, Select, Textarea } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 
 interface StudentDraftRow {
@@ -35,7 +38,6 @@ interface StudentDraftRow {
 export function StudentReportsPage() {
   const { firebaseUser, userRecord, userProfile } = useAuthStore();
 
-  // Shared class/period metadata
   const [educationLevel, setEducationLevel] = useState<EducationLevelCode>(
     userProfile?.educationLevelCode || 'sma',
   );
@@ -49,7 +51,6 @@ export function StudentReportsPage() {
   const [kkm, setKkm] = useState(75);
   const [tone, setTone] = useState<'hangat_konstruktif' | 'formal_akademis'>('hangat_konstruktif');
 
-  // Privacy-First Controls
   const [usePseudonymization, setUsePseudonymization] = useState(true);
   const [privacyConsent, setPrivacyConsent] = useState(false);
 
@@ -66,6 +67,14 @@ export function StudentReportsPage() {
     },
   ]);
   const [batchRunning, setBatchRunning] = useState(false);
+
+  const metrics = useMemo(() => {
+    const scores = students.map((s) => Number(s.finalScore) || 0);
+    const avg = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+    const aboveKkm = scores.filter((s) => s >= kkm).length;
+    const completed = students.filter((s) => s.status === 'done').length;
+    return { scores, avg, aboveKkm, completed };
+  }, [kkm, students]);
 
   const addStudentRow = () => {
     const nextNum = students.length + 1;
@@ -104,7 +113,6 @@ export function StudentReportsPage() {
 
     updateRow(row.localId, { status: 'generating' });
     try {
-      // PRIVACY GUARANTEE: When pseudonymization is ON, realName is NEVER sent to Gemini AI!
       const safeNameForAI = usePseudonymization ? row.pseudonym : row.realName.trim() || row.pseudonym;
 
       const res = await documentService.generateDocument({
@@ -135,7 +143,6 @@ export function StudentReportsPage() {
         },
       });
 
-      // Local-only re-hydration of real name inside user's own Firestore doc if provided
       if (usePseudonymization && row.realName.trim() && firebaseUser) {
         const docSnap = await documentService.getDocumentById(res.documentId);
         if (docSnap) {
@@ -167,53 +174,78 @@ export function StudentReportsPage() {
     }
     setBatchRunning(true);
     for (const row of students) {
-      if (row.status !== 'done') {
-        await generateRowReport(row);
-      }
+      if (row.status !== 'done') await generateRowReport(row);
     }
     setBatchRunning(false);
   };
 
   return (
-    <div className="space-y-6">
+    <PageContainer>
       <PageHeader
-        title="AI Student Report Generator (Batch & Privacy-First)"
-        description="Buat laporan perkembangan banyak siswa secara terstruktur dengan pseudonymisasi otomatis dan peninjauan guru sebelum ekspor DOCX/PDF."
+        title="Laporan Perkembangan Siswa (Batch & Privacy-First)"
+        description="Buat narasi rapor dan laporan capaian belajar banyak siswa dengan pseudonymisasi otomatis dan peninjauan guru."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={addStudentRow}>
               <Plus className="h-4 w-4" />
               Tambah Siswa
             </Button>
-            <Button onClick={handleGenerateAll} disabled={batchRunning || !privacyConsent}>
-              {batchRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            <Button variant="ai" onClick={handleGenerateAll} loading={batchRunning} disabled={!privacyConsent}>
+              {!batchRunning && <Sparkles className="h-4 w-4" />}
               Generate Semua ({students.length})
             </Button>
           </div>
         }
       />
 
+      {/* Real-time Batch Summary Metrics & Distribution Chart */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-7 grid gap-4 sm:grid-cols-3">
+          <MetricCard label="Jumlah Siswa (Batch)" value={students.length} hint="Daftar aktif saat ini" icon={<Users className="h-4 w-4" />} />
+          <MetricCard
+            label="Rata-rata Nilai"
+            value={metrics.avg}
+            hint={`${metrics.aboveKkm}/${students.length} tuntas (KKM ${kkm})`}
+            icon={<TrendingUp className="h-4 w-4" />}
+            accentClass="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+          />
+          <MetricCard
+            label="Laporan Selesai"
+            value={`${metrics.completed}/${students.length}`}
+            hint="Siap ditinjau & ekspor"
+            icon={<Award className="h-4 w-4" />}
+            accentClass="bg-indigo-500/12 text-indigo-600 dark:text-indigo-400"
+          />
+        </div>
+        <div className="lg:col-span-5">
+          <ChartContainer title="Distribusi Nilai Batch" description={`Sebaran skor aktual terhadap KKM ${kkm}`}>
+            <ScoreDistributionBars scores={metrics.scores} kkm={kkm} />
+          </ChartContainer>
+        </div>
+      </div>
+
       {/* Privacy & Consent Banner */}
-      <Card className="border-emerald-500/40 bg-emerald-500/5">
-        <CardContent className="p-4 space-y-3">
+      <Card className="border-emerald-500/35 bg-emerald-500/5">
+        <CardContent className="p-4 sm:p-5 space-y-3">
           <div className="flex items-start gap-3">
             <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
               <p className="font-semibold text-foreground">
                 Perlindungan Privasi Data Siswa (Pseudonymisasi Otomatis)
               </p>
-              <p className="text-muted-foreground">
-                Saat mode pseudonymisasi aktif, nama asli siswa <strong>tidak pernah dikirim ke Google Gemini AI</strong>. AI hanya menerima kode pseudonim (mis. <code>SISWA_01</code>) dan ringkasan capaian. Nama asli dikembalikan secara lokal hanya pada dokumen pribadi Anda di Firestore untuk ditinjau dan disunting sebelum dicetak/ekspor.
+              <p className="text-muted-foreground leading-relaxed">
+                Saat mode pseudonymisasi aktif, nama asli siswa <strong>tidak pernah dikirim ke Google Gemini AI</strong>. AI hanya menerima kode pseudonim (<code>SISWA_01</code>) dan ringkasan capaian, lalu nama asli dikembalikan secara lokal di dokumen Firestore pribadi Anda.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-4 pt-2 border-t border-border text-xs">
+          <div className="flex flex-col sm:flex-row gap-4 pt-3 border-t border-emerald-500/20 text-xs">
             <label className="flex items-center gap-2 font-medium cursor-pointer">
               <input
                 type="checkbox"
                 checked={usePseudonymization}
                 onChange={(e) => setUsePseudonymization(e.target.checked)}
+                className="accent-emerald-600"
               />
               <Lock className="h-3.5 w-3.5 text-emerald-600" />
               Aktifkan Pseudonymisasi (Disarankan)
@@ -224,6 +256,7 @@ export function StudentReportsPage() {
                 type="checkbox"
                 checked={privacyConsent}
                 onChange={(e) => setPrivacyConsent(e.target.checked)}
+                className="accent-primary"
               />
               Saya menyetujui pemrosesan data capaian belajar & akan meninjau setiap laporan sebelum digunakan. *
             </label>
@@ -231,14 +264,14 @@ export function StudentReportsPage() {
         </CardContent>
       </Card>
 
-      {/* Class & Assessment Period Config */}
+      {/* Class Context Config */}
       <Card>
         <CardHeader>
           <CardTitle>Konteks Kelas & Periode Penilaian</CardTitle>
-          <CardDescription>Berlaku untuk seluruh siswa dalam daftar batch di bawah ini.</CardDescription>
+          <CardDescription className="text-xs">Berlaku untuk seluruh siswa dalam daftar batch di bawah ini.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-1">
+          <FormField>
             <Label>Jenjang</Label>
             <Select value={educationLevel} onChange={(e) => setEducationLevel(e.target.value as EducationLevelCode)}>
               <option value="sd">SD / MI</option>
@@ -247,38 +280,38 @@ export function StudentReportsPage() {
               <option value="smk">SMK / MAK</option>
               <option value="pt">Perguruan Tinggi</option>
             </Select>
-          </div>
-          <div className="space-y-1">
+          </FormField>
+          <FormField>
             <Label>Mata Pelajaran *</Label>
             <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Bahasa Indonesia" />
-          </div>
-          <div className="space-y-1">
+          </FormField>
+          <FormField>
             <Label>Kelas</Label>
             <Input value={gradeLevel} onChange={(e) => setGradeLevel(e.target.value)} placeholder="Kelas 10-A" />
-          </div>
-          <div className="space-y-1">
+          </FormField>
+          <FormField>
             <Label>Periode Penilaian</Label>
             <Input value={assessmentPeriod} onChange={(e) => setAssessmentPeriod(e.target.value)} />
-          </div>
-          <div className="space-y-1">
+          </FormField>
+          <FormField>
             <Label>KKM / KKTP</Label>
             <Input type="number" min={50} max={100} value={kkm} onChange={(e) => setKkm(Number(e.target.value))} />
-          </div>
-          <div className="space-y-1">
+          </FormField>
+          <FormField>
             <Label>Gaya Bahasa Laporan</Label>
             <Select value={tone} onChange={(e) => setTone(e.target.value as typeof tone)}>
               <option value="hangat_konstruktif">Hangat & Konstruktif</option>
               <option value="formal_akademis">Formal Akademis</option>
             </Select>
-          </div>
-          <div className="space-y-1 sm:col-span-2 lg:col-span-3">
+          </FormField>
+          <FormField className="sm:col-span-2 lg:col-span-3">
             <Label>Fokus Kompetensi Periode Ini</Label>
             <Input
               value={competencyFocus}
               onChange={(e) => setCompetencyFocus(e.target.value)}
               placeholder="Contoh: Analisis teks eksposisi, presentasi argumentatif, dan penulisan esai"
             />
-          </div>
+          </FormField>
         </CardContent>
       </Card>
 
@@ -286,67 +319,64 @@ export function StudentReportsPage() {
       <div className="space-y-4">
         {students.map((row, idx) => (
           <Card key={row.localId}>
-            <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary">Siswa #{idx + 1}</Badge>
-                <Badge variant="outline">Pseudonim AI: {row.pseudonym}</Badge>
+            <CardHeader className="pb-3 flex flex-row flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="font-mono">Siswa #{idx + 1}</Badge>
+                <Badge variant="outline" className="font-mono">Pseudonim: {row.pseudonym}</Badge>
                 {row.status === 'done' && (
                   <Badge variant="success">
-                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    <CheckCircle2 className="h-3 w-3" />
                     Siap Ditinjau
                   </Badge>
                 )}
               </div>
               <div className="flex items-center gap-1.5">
                 {row.generatedDocumentId && (
-                  <Button asChild size="sm" variant="outline">
+                  <Button asChild size="xs" variant="outline">
                     <Link to={`/documents/${row.generatedDocumentId}`}>
-                      Tinjau, Edit & Ekspor <ExternalLink className="h-3.5 w-3.5" />
+                      Tinjau, Edit & Ekspor <ExternalLink className="h-3 w-3" />
                     </Link>
                   </Button>
                 )}
                 <Button
-                  size="sm"
+                  size="xs"
+                  variant="ai"
                   onClick={() => generateRowReport(row)}
-                  disabled={row.status === 'generating' || !privacyConsent}
+                  loading={row.status === 'generating'}
+                  disabled={!privacyConsent}
                 >
-                  {row.status === 'generating' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
+                  {row.status !== 'generating' && <Sparkles className="h-3 w-3" />}
                   Generate
                 </Button>
                 {students.length > 1 && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="text-destructive"
+                  <IconButton
+                    label="Hapus baris siswa"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
                     onClick={() => removeRow(row.localId)}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </Button>
+                  </IconButton>
                 )}
               </div>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Nama Siswa (Disimpan Lokal / Opsional)</Label>
+              <FormField>
+                <Label>Nama Siswa (Lokal / Opsional)</Label>
                 <Input
                   value={row.realName}
                   onChange={(e) => updateRow(row.localId, { realName: e.target.value })}
                   placeholder="Nama asli (tidak dikirim ke AI)"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Kode Pseudonim</Label>
+              </FormField>
+              <FormField>
+                <Label>Kode Pseudonim</Label>
                 <Input
                   value={row.pseudonym}
                   onChange={(e) => updateRow(row.localId, { pseudonym: e.target.value })}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Hasil Belajar / Nilai (0–100)</Label>
+              </FormField>
+              <FormField>
+                <Label>Hasil Belajar / Nilai (0–100)</Label>
                 <Input
                   type="number"
                   min={0}
@@ -354,36 +384,36 @@ export function StudentReportsPage() {
                   value={row.finalScore}
                   onChange={(e) => updateRow(row.localId, { finalScore: Number(e.target.value) })}
                 />
-              </div>
-              <div className="space-y-1 sm:col-span-3">
-                <Label className="text-xs">Kekuatan Siswa / Kompetensi yang Dikuasai *</Label>
+              </FormField>
+              <FormField className="sm:col-span-3">
+                <Label>Kekuatan Siswa / Kompetensi yang Dikuasai *</Label>
                 <Textarea
                   rows={2}
                   value={row.masteredCompetencies}
                   onChange={(e) => updateRow(row.localId, { masteredCompetencies: e.target.value })}
                   placeholder="Contoh: Sangat teliti dalam menganalisis argumen dan aktif memimpin diskusi kelompok"
                 />
-              </div>
-              <div className="space-y-1 sm:col-span-2">
-                <Label className="text-xs">Area yang Perlu Ditingkatkan</Label>
+              </FormField>
+              <FormField className="sm:col-span-2">
+                <Label>Area yang Perlu Ditingkatkan</Label>
                 <Input
                   value={row.developingCompetencies}
                   onChange={(e) => updateRow(row.localId, { developingCompetencies: e.target.value })}
-                  placeholder="Contoh: Perlu meningkatkan manajemen waktu saat menyelesaikan tugas tertulis"
+                  placeholder="Contoh: Perlu meningkatkan manajemen waktu saat tugas tertulis"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Catatan Guru</Label>
+              </FormField>
+              <FormField>
+                <Label>Catatan Guru</Label>
                 <Input
                   value={row.teacherNotes}
                   onChange={(e) => updateRow(row.localId, { teacherNotes: e.target.value })}
                   placeholder="Sikap, kehadiran, motivasi..."
                 />
-              </div>
+              </FormField>
             </CardContent>
           </Card>
         ))}
       </div>
-    </div>
+    </PageContainer>
   );
 }

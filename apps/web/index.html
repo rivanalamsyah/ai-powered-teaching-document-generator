@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" suppressHydrationWarning>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,22 +7,36 @@
     <meta name="theme-color" content="#2563eb" />
     <meta
       name="description"
-      content="EduDoc AI — Platform AI untuk membantu guru, dosen, dan instruktur menyusun dokumen pembelajaran profesional secara otomatis."
+      content="EduDoc AI — Workspace cerdas berbasis AI untuk membantu guru, dosen, dan instruktur menyusun perangkat ajar dan dokumen pembelajaran profesional."
     />
-    <meta property="og:title" content="EduDoc AI — AI-Powered Teaching Document Generator" />
+    <meta property="og:title" content="EduDoc AI — Intelligent Teaching Workspace" />
     <meta
       property="og:description"
       content="Buat Modul Ajar, RPP, LKPD, Asesmen, Rubrik, Prota/Promes, dan Laporan Siswa secara terstruktur dengan Google Gemini AI."
     />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>EduDoc AI — AI-Powered Teaching Document Generator</title>
+    <title>EduDoc AI — Intelligent Teaching Workspace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('edudoc-ui-storage');
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          var theme = parsed && parsed.state && parsed.state.theme;
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (theme === 'dark' || (theme === 'system' && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-background text-foreground antialiased selection:bg-primary/15 selection:text-primary">
     <div id="root"></div>

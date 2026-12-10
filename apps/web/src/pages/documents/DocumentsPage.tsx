@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { DocumentSnapshot } from 'firebase/firestore';
@@ -11,9 +11,9 @@ import {
   FilePlus2,
   FileText,
   FolderKanban,
-  Loader2,
+  LayoutGrid,
+  List,
   MoreHorizontal,
-  Search,
   Sparkles,
   Star,
   Trash2,
@@ -31,12 +31,25 @@ import {
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { documentService, type DocumentSortOption } from '@/services/documentService';
-import { ConfirmDialog, EmptyState, PageHeader } from '@/components/common/CommonUI';
+import {
+  ConfirmDialog,
+  EmptyState,
+  FilterBar,
+  PageContainer,
+  PageHeader,
+} from '@/components/common/CommonUI';
 import { ModuleIcon } from '@/components/common/ModuleIcon';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonGroup, IconButton } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input, Label, Select } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/badge';
+import { FormField, Input, Label, SearchInput, Select } from '@/components/ui/input';
+import { Badge, Skeleton, StatusBadge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -52,15 +65,9 @@ function matchesDateRange(isoDate: string, range: DateRangeFilter): boolean {
   if (range === 'all') return true;
   const date = new Date(isoDate);
   const now = new Date();
-  if (range === 'today') {
-    return date.toDateString() === now.toDateString();
-  }
-  if (range === '7d') {
-    return now.getTime() - date.getTime() <= 7 * 24 * 60 * 60 * 1000;
-  }
-  if (range === '30d') {
-    return now.getTime() - date.getTime() <= 30 * 24 * 60 * 60 * 1000;
-  }
+  if (range === 'today') return date.toDateString() === now.toDateString();
+  if (range === '7d') return now.getTime() - date.getTime() <= 7 * 24 * 60 * 60 * 1000;
+  if (range === '30d') return now.getTime() - date.getTime() <= 30 * 24 * 60 * 60 * 1000;
   if (range === 'this_month') {
     return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
   }
@@ -71,14 +78,17 @@ export function DocumentsPage() {
   const { firebaseUser, userRecord, userProfile } = useAuthStore();
   const uid = firebaseUser?.uid;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
-  // Filter, sort, pagination states
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [category, setCategory] = useState<ModuleCategory | 'all'>('all');
-  const [status, setStatus] = useState<DocumentStatus | 'all'>('all');
+  const [status, setStatus] = useState<DocumentStatus | 'all'>(
+    (searchParams.get('status') as DocumentStatus) || 'all',
+  );
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [sortBy, setSortBy] = useState<DocumentSortOption>('updatedAt_desc');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(searchParams.get('favorites') === '1');
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(10);
   const [extraPages, setExtraPages] = useState<TeachingDocument[]>([]);
@@ -86,18 +96,22 @@ export function DocumentsPage() {
   const [hasMorePages, setHasMorePages] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Dialog states
   const [deleteTarget, setDeleteTarget] = useState<TeachingDocument | null>(null);
   const [renameTarget, setRenameTarget] = useState<TeachingDocument | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  // Create blank/manual document modal
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newModule, setNewModule] = useState<GeneratorModuleId>('modul-ajar');
   const [newSubject, setNewSubject] = useState('');
   const [newGrade, setNewGrade] = useState('Kelas 10');
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status') as DocumentStatus | null;
+    const paramFav = searchParams.get('favorites') === '1';
+    setFavoritesOnly(paramFav);
+    setStatus(paramStatus && ['draft', 'published', 'archived'].includes(paramStatus) ? paramStatus : 'all');
+  }, [searchParams]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['documents', 'list', uid, category, status, favoritesOnly, pageSize],
@@ -213,8 +227,7 @@ export function DocumentsPage() {
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = allLoaded.filter((d) => {
-      const dateOk = matchesDateRange(d.updatedAt || d.createdAt, dateRange);
-      if (!dateOk) return false;
+      if (!matchesDateRange(d.updatedAt || d.createdAt, dateRange)) return false;
       if (!q) return true;
       return (
         d.title.toLowerCase().includes(q) ||
@@ -241,18 +254,53 @@ export function DocumentsPage() {
     });
   }, [allLoaded, dateRange, search, sortBy]);
 
+  const renderActionMenu = (docItem: TeachingDocument) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="Menu aksi dokumen" className="h-8 w-8">
+          <MoreHorizontal className="h-4 w-4" />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => navigate(`/documents/${docItem.id}`)}>
+          <Eye className="h-3.5 w-3.5" />
+          Buka di Smart Editor
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            setRenameTarget(docItem);
+            setRenameValue(docItem.title);
+          }}
+        >
+          <Edit3 className="h-3.5 w-3.5" />
+          Ubah Nama
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => duplicateMutation.mutate(docItem)}>
+          <Copy className="h-3.5 w-3.5" />
+          Duplikasi Dokumen
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem destructive onSelect={() => setDeleteTarget(docItem)}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Hapus Permanen
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
-    <div>
+    <PageContainer>
       <PageHeader
-        title="Manajemen Dokumen"
-        description="Buat, cari, filter, urutkan, ubah nama, duplikasi, dan kelola seluruh dokumen pembelajaran Anda di Firestore."
+        title={favoritesOnly ? 'Dokumen Favorit' : status === 'draft' ? 'Dokumen Draft' : 'Dokumen Saya'}
+        description="Kelola seluruh perangkat ajar tersimpan di Cloud Firestore: cari, filter, ubah status, duplikasi, atau sunting di Smart Editor."
+        badge={<Badge variant="secondary">{filteredAndSorted.length} dokumen</Badge>}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setCreateOpen(true)}>
               <FilePlus2 className="h-4 w-4" />
               Dokumen Manual
             </Button>
-            <Button asChild>
+            <Button asChild variant="ai">
               <Link to="/generators">
                 <Sparkles className="h-4 w-4" />
                 Buat dengan AI
@@ -262,18 +310,14 @@ export function DocumentsPage() {
         }
       />
 
-      {/* Filter & Sort Toolbar */}
-      <Card className="mb-6">
-        <CardContent className="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="relative lg:col-span-2">
-            <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari judul, mapel, topik, atau tag..."
-              className="pl-9"
-            />
-          </div>
+      <FilterBar>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Cari judul, mapel, topik, tag..."
+            className="lg:col-span-2"
+          />
 
           <Select value={category} onChange={(e) => setCategory(e.target.value as ModuleCategory | 'all')}>
             <option value="all">Semua Kategori</option>
@@ -305,24 +349,23 @@ export function DocumentsPage() {
             <option value="title_asc">Judul A – Z</option>
             <option value="title_desc">Judul Z – A</option>
           </Select>
+        </div>
 
-          <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border">
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant={favoritesOnly ? 'default' : 'outline'}
-                onClick={() => setFavoritesOnly((v) => !v)}
-              >
-                <Star className={`h-3.5 w-3.5 ${favoritesOnly ? 'fill-current' : ''}`} />
-                {favoritesOnly ? 'Hanya Favorit' : 'Filter Favorit'}
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                Menampilkan <strong>{filteredAndSorted.length}</strong> dokumen
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/80">
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant={favoritesOnly ? 'default' : 'outline'}
+              onClick={() => setFavoritesOnly((v) => !v)}
+            >
+              <Star className={`h-3.5 w-3.5 ${favoritesOnly ? 'fill-current' : ''}`} />
+              {favoritesOnly ? 'Hanya Favorit' : 'Filter Favorit'}
+            </Button>
+          </div>
 
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>Per halaman:</span>
+              <span className="hidden sm:inline">Per halaman:</span>
               <Select
                 value={String(pageSize)}
                 onChange={(e) => setPageSize(Number(e.target.value))}
@@ -333,11 +376,31 @@ export function DocumentsPage() {
                 <option value="50">50</option>
               </Select>
             </div>
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* Document Data Table */}
+            <ButtonGroup>
+              <Button
+                type="button"
+                size="xs"
+                variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                onClick={() => setViewMode('list')}
+                aria-label="Tampilan Daftar"
+              >
+                <List className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                onClick={() => setViewMode('grid')}
+                aria-label="Tampilan Grid"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </Button>
+            </ButtonGroup>
+          </div>
+        </div>
+      </FilterBar>
+
       {isLoading ? (
         <div className="space-y-3">
           <Skeleton className="h-16 w-full" />
@@ -348,35 +411,87 @@ export function DocumentsPage() {
         <EmptyState
           icon={<FolderKanban className="h-6 w-6" />}
           title="Belum ada dokumen ditemukan"
-          description="Buat dokumen baru secara manual atau gunakan 15 generator AI untuk membuat Modul Ajar, RPP, LKPD, dan Asesmen."
+          description="Buat dokumen baru secara manual atau gunakan 15 generator AI untuk menyusun Modul Ajar, RPP, LKPD, dan Asesmen."
           action={
-            <div className="flex gap-2">
+            <>
               <Button variant="outline" onClick={() => setCreateOpen(true)}>Buat Manual</Button>
-              <Button asChild><Link to="/generators">Buat dengan AI</Link></Button>
-            </div>
+              <Button asChild variant="ai"><Link to="/generators">Buat dengan AI</Link></Button>
+            </>
           }
         />
+      ) : viewMode === 'grid' ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredAndSorted.map((docItem) => {
+            const mod = MODULE_MAP[docItem.moduleType];
+            return (
+              <Card key={docItem.id} interactive className="flex flex-col justify-between">
+                <CardContent className="p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-primary shrink-0">
+                      <ModuleIcon name={mod?.icon || 'FileText'} className="h-5 w-5" />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <IconButton
+                        label="Tandai favorit"
+                        className="h-8 w-8"
+                        onClick={() => toggleFavorite.mutate(docItem)}
+                      >
+                        <Star
+                          className={`h-4 w-4 ${docItem.isFavorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`}
+                        />
+                      </IconButton>
+                      {renderActionMenu(docItem)}
+                    </div>
+                  </div>
+
+                  <div>
+                    <Link
+                      to={`/documents/${docItem.id}`}
+                      className="font-display font-semibold text-sm text-foreground hover:text-primary line-clamp-2"
+                    >
+                      {docItem.title}
+                    </Link>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {docItem.subject} • {docItem.gradeLevel}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-border/70">
+                    <StatusBadge status={docItem.status} />
+                    <span className="text-[11px] text-muted-foreground">
+                      {new Date(docItem.updatedAt).toLocaleDateString('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
       ) : (
         <Card>
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+              <thead className="border-b border-border bg-surface/80 text-xs text-muted-foreground">
                 <tr>
-                  <th className="text-left p-3.5 font-medium">Dokumen</th>
-                  <th className="text-left p-3.5 font-medium hidden md:table-cell">Kategori & Mapel</th>
-                  <th className="text-left p-3.5 font-medium">Status</th>
-                  <th className="text-left p-3.5 font-medium hidden lg:table-cell">Diperbarui</th>
-                  <th className="text-right p-3.5 font-medium">Aksi</th>
+                  <th className="text-left p-3.5 font-semibold">Dokumen</th>
+                  <th className="text-left p-3.5 font-semibold hidden md:table-cell">Kategori & Mapel</th>
+                  <th className="text-left p-3.5 font-semibold">Status</th>
+                  <th className="text-left p-3.5 font-semibold hidden lg:table-cell">Diperbarui</th>
+                  <th className="text-right p-3.5 font-semibold">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-border/80">
                 {filteredAndSorted.map((docItem) => {
                   const mod = MODULE_MAP[docItem.moduleType];
                   return (
-                    <tr key={docItem.id} className="hover:bg-muted/30 transition-colors">
+                    <tr key={docItem.id} className="hover:bg-muted/35 transition-colors">
                       <td className="p-3.5">
                         <div className="flex items-start gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary shrink-0">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-primary shrink-0">
                             <ModuleIcon name={mod?.icon || 'FileText'} className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
@@ -419,7 +534,7 @@ export function DocumentsPage() {
                       </td>
 
                       <td className="p-3.5 hidden lg:table-cell text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5" />
                           {new Date(docItem.updatedAt).toLocaleDateString('id-ID', {
                             day: '2-digit',
@@ -430,70 +545,23 @@ export function DocumentsPage() {
                       </td>
 
                       <td className="p-3.5 text-right">
-                        <div className="inline-flex items-center gap-1 relative">
-                          <Button
-                            size="icon"
-                            variant="ghost"
+                        <div className="inline-flex items-center gap-1">
+                          <IconButton
+                            label="Favorit"
+                            className="h-8 w-8"
                             onClick={() => toggleFavorite.mutate(docItem)}
-                            title="Favorit"
                           >
                             <Star
-                              className={`h-4 w-4 ${docItem.isFavorite ? 'fill-amber-400 text-amber-500' : ''}`}
+                              className={`h-4 w-4 ${docItem.isFavorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`}
                             />
-                          </Button>
-                          <Button asChild size="sm" variant="outline">
+                          </IconButton>
+                          <Button asChild size="xs" variant="outline">
                             <Link to={`/documents/${docItem.id}`}>
                               <Eye className="h-3.5 w-3.5" />
                               Buka
                             </Link>
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => setOpenMenuId(openMenuId === docItem.id ? null : docItem.id)}
-                            aria-label="Menu Aksi"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-
-                          {openMenuId === docItem.id && (
-                            <div className="absolute right-0 top-10 z-30 w-44 rounded-lg border border-border bg-card shadow-lg py-1 text-left">
-                              <button
-                                type="button"
-                                className="w-full px-3 py-2 text-xs hover:bg-muted flex items-center gap-2 cursor-pointer"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setRenameTarget(docItem);
-                                  setRenameValue(docItem.title);
-                                }}
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                                Ubah Nama
-                              </button>
-                              <button
-                                type="button"
-                                className="w-full px-3 py-2 text-xs hover:bg-muted flex items-center gap-2 cursor-pointer"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  duplicateMutation.mutate(docItem);
-                                }}
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                                Duplikasi
-                              </button>
-                              <button
-                                type="button"
-                                className="w-full px-3 py-2 text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2 cursor-pointer"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setDeleteTarget(docItem);
-                                }}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                Hapus Permanen
-                              </button>
-                            </div>
-                          )}
+                          {renderActionMenu(docItem)}
                         </div>
                       </td>
                     </tr>
@@ -504,9 +572,8 @@ export function DocumentsPage() {
 
             {hasMorePages && (
               <div className="p-4 border-t border-border text-center">
-                <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loadingMore}>
-                  {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Muat Lebih Banyak Dokumen
+                <Button variant="outline" size="sm" onClick={handleLoadMore} loading={loadingMore}>
+                  {loadingMore ? 'Memuat...' : 'Muat Lebih Banyak Dokumen'}
                 </Button>
               </div>
             )}
@@ -523,41 +590,43 @@ export function DocumentsPage() {
               Buat dokumen kosong terstruktur di Firestore dan langsung sunting di Smart Document Editor.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
+          <div className="space-y-3.5">
+            <FormField>
               <Label>Judul Dokumen *</Label>
               <Input
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Contoh: Modul Ajar Matematika — Fungsi Kuadrat"
               />
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Jenis Dokumen</Label>
               <Select value={newModule} onChange={(e) => setNewModule(e.target.value as GeneratorModuleId)}>
                 {GENERATOR_MODULES.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
               </Select>
-            </div>
+            </FormField>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <FormField>
                 <Label>Mata Pelajaran</Label>
                 <Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Matematika" />
-              </div>
-              <div className="space-y-1.5">
+              </FormField>
+              <FormField>
                 <Label>Kelas / Fase</Label>
                 <Input value={newGrade} onChange={(e) => setNewGrade(e.target.value)} placeholder="Kelas 10" />
-              </div>
+              </FormField>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Batal</Button>
             <Button
-              disabled={newTitle.trim().length < 2 || createManualMutation.isPending}
+              variant="ai"
+              disabled={newTitle.trim().length < 2}
+              loading={createManualMutation.isPending}
               onClick={() => createManualMutation.mutate()}
             >
-              {createManualMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              {!createManualMutation.isPending && <FileText className="h-4 w-4" />}
               Buat & Buka Editor
             </Button>
           </DialogFooter>
@@ -571,14 +640,15 @@ export function DocumentsPage() {
             <DialogTitle>Ubah Nama Dokumen</DialogTitle>
             <DialogDescription>Perbarui judul dokumen pembelajaran Anda.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
+          <FormField>
             <Label>Judul Baru</Label>
             <Input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus />
-          </div>
+          </FormField>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRenameTarget(null)}>Batal</Button>
             <Button
-              disabled={renameValue.trim().length < 2 || renameMutation.isPending}
+              disabled={renameValue.trim().length < 2}
+              loading={renameMutation.isPending}
               onClick={() => {
                 if (renameTarget) renameMutation.mutate({ id: renameTarget.id, title: renameValue });
               }}
@@ -589,7 +659,6 @@ export function DocumentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
@@ -602,6 +671,6 @@ export function DocumentsPage() {
           if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

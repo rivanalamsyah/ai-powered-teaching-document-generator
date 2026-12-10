@@ -10,7 +10,6 @@ import {
   Loader2,
   Plus,
   RefreshCw,
-  Search,
   Shuffle,
   Sparkles,
   Trash2,
@@ -24,10 +23,17 @@ import {
 } from '@edudoc/shared';
 import { useAuthStore } from '@/stores/authStore';
 import { questionBankService } from '@/services/questionBankService';
-import { ConfirmDialog, EmptyState, PageHeader } from '@/components/common/CommonUI';
-import { Button } from '@/components/ui/button';
+import {
+  ConfirmDialog,
+  EmptyState,
+  FilterBar,
+  MetricCard,
+  PageContainer,
+  PageHeader,
+} from '@/components/common/CommonUI';
+import { Button, IconButton } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import { FormField, Input, Label, SearchInput, Select, Textarea } from '@/components/ui/input';
 import { Badge, Skeleton } from '@/components/ui/badge';
 import {
   Dialog,
@@ -85,14 +91,8 @@ export function QuestionBankPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const options = form.optionsText
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const tags = form.tagsText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const options = form.optionsText.split('\n').map((s) => s.trim()).filter(Boolean);
+      const tags = form.tagsText.split(',').map((s) => s.trim()).filter(Boolean);
       const payload = {
         subject: form.subject.trim() || 'Umum',
         educationLevel: form.educationLevel,
@@ -113,11 +113,8 @@ export function QuestionBankPage() {
         tags,
         isVerifiedByTeacher: form.isVerifiedByTeacher,
       };
-      if (editingId) {
-        await questionBankService.updateQuestion(editingId, payload);
-      } else {
-        await questionBankService.createQuestion(uid!, payload);
-      }
+      if (editingId) await questionBankService.updateQuestion(editingId, payload);
+      else await questionBankService.createQuestion(uid!, payload);
     },
     onSuccess: () => {
       toast.success(editingId ? 'Butir soal diperbarui.' : 'Butir soal ditambahkan ke Bank Soal.');
@@ -131,19 +128,15 @@ export function QuestionBankPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => questionBankService.deleteQuestion(id),
     onSuccess: () => {
-      toast.success('Butir soal dihapus dari Bank Soal.');
+      toast.success('Butir soal dihapus.');
       setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ['questionBankItems', uid] });
     },
   });
 
   const toggleVerify = async (item: QuestionBankItem) => {
-    await questionBankService.updateQuestion(item.id, {
-      isVerifiedByTeacher: !item.isVerifiedByTeacher,
-    });
-    toast.success(
-      !item.isVerifiedByTeacher ? 'Soal ditandai terverifikasi oleh guru.' : 'Status verifikasi dicabut.',
-    );
+    await questionBankService.updateQuestion(item.id, { isVerifiedByTeacher: !item.isVerifiedByTeacher });
+    toast.success(!item.isVerifiedByTeacher ? 'Soal ditandai terverifikasi oleh guru.' : 'Status verifikasi dicabut.');
     queryClient.invalidateQueries({ queryKey: ['questionBankItems', uid] });
   };
 
@@ -160,11 +153,8 @@ export function QuestionBankPage() {
         currentQuestion: item.questionText,
         customInstruction: 'Buat soal baru yang setara namun dengan konteks segar dan pembahasan jelas.',
       });
-      await questionBankService.updateQuestion(item.id, {
-        ...updated,
-        isVerifiedByTeacher: false, // require fresh teacher check after AI regeneration
-      });
-      toast.success('Butir soal berhasil di-regenerate oleh Gemini AI. Silakan periksa & verifikasi!');
+      await questionBankService.updateQuestion(item.id, { ...updated, isVerifiedByTeacher: false });
+      toast.success('Butir soal di-regenerate oleh AI. Silakan periksa & verifikasi!');
       queryClient.invalidateQueries({ queryKey: ['questionBankItems', uid] });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal meregenerasi butir soal.');
@@ -230,34 +220,38 @@ export function QuestionBankPage() {
     toast.success('Urutan soal berhasil diacak!');
   };
 
+  const verifiedCount = questions.filter((q) => q.isVerifiedByTeacher).length;
+  const totalPoints = filtered.reduce((acc, q) => acc + q.score, 0);
+
   return (
-    <div>
+    <PageContainer>
       <PageHeader
         title="Bank Soal Interaktif"
-        description="Kelola butir soal secara individual: CRUD Firestore, verifikasi guru, acak urutan soal, regenerasi AI per soal, dan kunci jawaban."
+        description="Kelola butir soal secara individual: CRUD Firestore, verifikasi guru, acak urutan, regenerasi AI per soal, dan kunci jawaban."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleRandomize} disabled={filtered.length < 2}>
-              <Shuffle className="h-4 w-4" />
+            <Button variant="outline" size="sm" onClick={handleRandomize} disabled={filtered.length < 2}>
+              <Shuffle className="h-3.5 w-3.5" />
               Acak Soal
             </Button>
-            <Button variant="outline" onClick={() => setAnswerKeyOpen(true)} disabled={filtered.length === 0}>
-              <KeyRound className="h-4 w-4" />
+            <Button variant="outline" size="sm" onClick={() => setAnswerKeyOpen(true)} disabled={filtered.length === 0}>
+              <KeyRound className="h-3.5 w-3.5" />
               Kunci Jawaban
             </Button>
             <Button
+              size="sm"
               onClick={() => {
                 setEditingId(null);
                 setForm(EMPTY_FORM);
                 setEditorOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Tambah Soal
             </Button>
-            <Button asChild variant="secondary">
+            <Button asChild size="sm" variant="ai">
               <Link to="/generators/assessment">
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="h-3.5 w-3.5" />
                 Generate Paket AI
               </Link>
             </Button>
@@ -265,37 +259,49 @@ export function QuestionBankPage() {
         }
       />
 
-      {/* Filters */}
-      <Card className="mb-6">
-        <CardContent className="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari soal, topik, atau tag..." className="pl-9" />
-          </div>
-          <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="all">Semua 10 Jenis Soal</option>
-            {QUESTION_TYPES.map((t) => (
-              <option key={t} value={t}>{QUESTION_TYPE_LABELS_ID[t]}</option>
-            ))}
-          </Select>
-          <Select value={diffFilter} onChange={(e) => setDiffFilter(e.target.value)}>
-            <option value="all">Semua Kesulitan</option>
-            <option value="mudah">Mudah</option>
-            <option value="sedang">Sedang</option>
-            <option value="sulit">Sulit</option>
-          </Select>
-          <Select value={verifiedFilter} onChange={(e) => setVerifiedFilter(e.target.value as typeof verifiedFilter)}>
-            <option value="all">Semua Status Verifikasi</option>
-            <option value="verified">Terverifikasi Guru</option>
-            <option value="unverified">Perlu Diperiksa</option>
-          </Select>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <MetricCard label="Total Butir Soal" value={questions.length} hint="Tersimpan di Bank Soal Anda" icon={<Database className="h-4 w-4" />} />
+        <MetricCard
+          label="Terverifikasi Guru"
+          value={verifiedCount}
+          hint={`${questions.length - verifiedCount} perlu pemeriksaan`}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          accentClass="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+        />
+        <MetricCard
+          label="Total Skor Tampil"
+          value={`${totalPoints} poin`}
+          hint={`Dari ${filtered.length} soal terpilih`}
+          icon={<KeyRound className="h-4 w-4" />}
+          accentClass="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+        />
+      </div>
+
+      <FilterBar className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 space-y-0">
+        <SearchInput value={search} onChange={setSearch} placeholder="Cari soal, topik, atau tag..." />
+        <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+          <option value="all">Semua 10 Jenis Soal</option>
+          {QUESTION_TYPES.map((t) => (
+            <option key={t} value={t}>{QUESTION_TYPE_LABELS_ID[t]}</option>
+          ))}
+        </Select>
+        <Select value={diffFilter} onChange={(e) => setDiffFilter(e.target.value)}>
+          <option value="all">Semua Kesulitan</option>
+          <option value="mudah">Mudah</option>
+          <option value="sedang">Sedang</option>
+          <option value="sulit">Sulit</option>
+        </Select>
+        <Select value={verifiedFilter} onChange={(e) => setVerifiedFilter(e.target.value as typeof verifiedFilter)}>
+          <option value="all">Semua Verifikasi</option>
+          <option value="verified">Terverifikasi Guru</option>
+          <option value="unverified">Perlu Diperiksa</option>
+        </Select>
+      </FilterBar>
 
       {isLoading ? (
         <div className="space-y-3">
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-32 w-full rounded-xl" />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
@@ -303,66 +309,65 @@ export function QuestionBankPage() {
           title="Bank Soal masih kosong"
           description="Tambahkan butir soal secara manual atau buat paket asesmen baru menggunakan AI Assessment Generator."
           action={
-            <div className="flex gap-2">
+            <>
               <Button onClick={() => setEditorOpen(true)}>Tambah Soal Manual</Button>
-              <Button asChild variant="outline"><Link to="/generators/question-bank">Generate dengan AI</Link></Button>
-            </div>
+              <Button asChild variant="ai"><Link to="/generators/question-bank">Generate dengan AI</Link></Button>
+            </>
           }
         />
       ) : (
         <div className="space-y-4">
           {filtered.map((item, idx) => (
             <Card key={item.id}>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="default">#{idx + 1}</Badge>
+                    <Badge variant="default" className="font-mono">#{idx + 1}</Badge>
                     <Badge variant="secondary">
                       {QUESTION_TYPE_LABELS_ID[item.questionType as QuestionType] || item.questionType}
                     </Badge>
-                    <Badge variant="outline">{item.bloomLevel}</Badge>
+                    <Badge variant="outline" className="font-mono">{item.bloomLevel}</Badge>
                     <Badge variant="outline" className="capitalize">{item.difficulty}</Badge>
-                    <Badge variant="outline">Skor {item.score}</Badge>
+                    <Badge variant="outline">{item.score} poin</Badge>
                     <Badge variant={item.isVerifiedByTeacher ? 'success' : 'warning'}>
                       {item.isVerifiedByTeacher ? 'Terverifikasi Guru' : 'Perlu Pemeriksaan'}
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => toggleVerify(item)} title="Verifikasi Kunci & Pembahasan">
+                  <div className="flex items-center gap-0.5">
+                    <IconButton label="Verifikasi kunci & pembahasan" className="h-8 w-8" onClick={() => toggleVerify(item)}>
                       <CheckCircle2 className={`h-4 w-4 ${item.isVerifiedByTeacher ? 'text-emerald-600' : 'text-muted-foreground'}`} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    </IconButton>
+                    <IconButton
+                      label="Regenerate butir soal dengan AI"
+                      className="h-8 w-8"
                       onClick={() => handleRegenerateSingle(item)}
                       disabled={regeneratingId === item.id}
-                      title="Regenerate Butir Soal dengan AI"
                     >
                       {regeneratingId === item.id ? (
                         <Loader2 className="h-4 w-4 animate-spin text-primary" />
                       ) : (
                         <RefreshCw className="h-4 w-4 text-primary" />
                       )}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(item)} title="Edit Soal">
+                    </IconButton>
+                    <IconButton label="Edit soal" className="h-8 w-8" onClick={() => openEdit(item)}>
                       <Edit3 className="h-4 w-4" />
-                    </Button>
-                    <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDeleteTarget(item)} title="Hapus">
+                    </IconButton>
+                    <IconButton label="Hapus soal" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeleteTarget(item)}>
                       <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </IconButton>
                   </div>
                 </div>
                 <CardTitle className="text-xs text-muted-foreground font-normal pt-1">
                   {item.subject} • {item.gradeLevel} • Topik: {item.topic}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 text-sm">
+              <CardContent className="space-y-2.5 text-sm">
                 {item.stimulus && (
-                  <div className="rounded-lg bg-muted/60 p-3 text-xs border-l-2 border-primary">
+                  <div className="rounded-xl bg-surface p-3 text-xs border-l-3 border-primary">
                     <strong>Stimulus:</strong> {item.stimulus}
                   </div>
                 )}
-                <p className="font-medium text-foreground whitespace-pre-wrap">{item.questionText}</p>
+                <p className="font-medium text-foreground whitespace-pre-wrap leading-relaxed">{item.questionText}</p>
                 {item.options && item.options.length > 0 && (
                   <ul className="pl-4 space-y-1 text-xs text-muted-foreground">
                     {item.options.map((opt, i) => (
@@ -370,7 +375,7 @@ export function QuestionBankPage() {
                     ))}
                   </ul>
                 )}
-                <div className="rounded-lg bg-emerald-500/10 p-2.5 text-xs space-y-1">
+                <div className="rounded-xl bg-emerald-500/8 border border-emerald-500/20 p-3 text-xs space-y-1">
                   <p><strong className="text-emerald-700 dark:text-emerald-400">Kunci Jawaban:</strong> {item.answerKey}</p>
                   <p className="text-muted-foreground"><strong>Pembahasan:</strong> {item.explanation}</p>
                 </div>
@@ -388,71 +393,72 @@ export function QuestionBankPage() {
             <DialogDescription>Simpan butir soal terstruktur ke Bank Soal Firestore Anda.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
+            <FormField>
               <Label>Mata Pelajaran</Label>
               <Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Matematika" />
-            </div>
-            <div className="space-y-1">
+            </FormField>
+            <FormField>
               <Label>Topik</Label>
               <Input value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} placeholder="Fungsi Kuadrat" />
-            </div>
-            <div className="space-y-1">
+            </FormField>
+            <FormField>
               <Label>Jenis Soal</Label>
               <Select value={form.questionType} onChange={(e) => setForm({ ...form, questionType: e.target.value })}>
                 {QUESTION_TYPES.map((t) => (
                   <option key={t} value={t}>{QUESTION_TYPE_LABELS_ID[t]}</option>
                 ))}
               </Select>
-            </div>
+            </FormField>
             <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
+              <FormField>
                 <Label>Kesulitan</Label>
                 <Select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value as typeof form.difficulty })}>
                   <option value="mudah">Mudah</option>
                   <option value="sedang">Sedang</option>
                   <option value="sulit">Sulit</option>
                 </Select>
-              </div>
-              <div className="space-y-1">
+              </FormField>
+              <FormField>
                 <Label>Bloom</Label>
                 <Select value={form.bloomLevel} onChange={(e) => setForm({ ...form, bloomLevel: e.target.value as typeof form.bloomLevel })}>
                   {BLOOM_LEVELS.map((b) => <option key={b} value={b}>{b}</option>)}
                 </Select>
-              </div>
-              <div className="space-y-1">
+              </FormField>
+              <FormField>
                 <Label>Skor</Label>
                 <Input type="number" min={1} max={100} value={form.score} onChange={(e) => setForm({ ...form, score: Number(e.target.value) })} />
-              </div>
+              </FormField>
             </div>
-            <div className="space-y-1 sm:col-span-2">
+            <FormField className="sm:col-span-2">
               <Label>Stimulus / Bacaan / Data (Opsional)</Label>
               <Textarea rows={2} value={form.stimulus} onChange={(e) => setForm({ ...form, stimulus: e.target.value })} />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
+            </FormField>
+            <FormField className="sm:col-span-2">
               <Label>Pertanyaan *</Label>
               <Textarea rows={3} value={form.questionText} onChange={(e) => setForm({ ...form, questionText: e.target.value })} />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
+            </FormField>
+            <FormField className="sm:col-span-2">
               <Label>Pilihan Jawaban (1 baris per opsi, kosongkan jika esai)</Label>
               <Textarea rows={3} value={form.optionsText} onChange={(e) => setForm({ ...form, optionsText: e.target.value })} />
-            </div>
-            <div className="space-y-1">
+            </FormField>
+            <FormField>
               <Label>Kunci Jawaban *</Label>
               <Input value={form.answerKey} onChange={(e) => setForm({ ...form, answerKey: e.target.value })} />
-            </div>
-            <div className="space-y-1">
+            </FormField>
+            <FormField>
               <Label>Tag (pisahkan dengan koma)</Label>
               <Input value={form.tagsText} onChange={(e) => setForm({ ...form, tagsText: e.target.value })} placeholder="PTS, HOTS, Aljabar" />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
+            </FormField>
+            <FormField className="sm:col-span-2">
               <Label>Pembahasan *</Label>
               <Textarea rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
-            </div>
+            </FormField>
             <label className="flex items-center gap-2 text-xs sm:col-span-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.isVerifiedByTeacher}
                 onChange={(e) => setForm({ ...form, isVerifiedByTeacher: e.target.checked })}
+                className="accent-primary"
               />
               Saya telah memeriksa dan memvalidasi kunci jawaban serta pembahasan soal ini.
             </label>
@@ -460,7 +466,9 @@ export function QuestionBankPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditorOpen(false)}>Batal</Button>
             <Button
-              disabled={!form.questionText.trim() || !form.answerKey.trim() || saveMutation.isPending}
+              variant="ai"
+              disabled={!form.questionText.trim() || !form.answerKey.trim()}
+              loading={saveMutation.isPending}
               onClick={() => saveMutation.mutate()}
             >
               Simpan Butir Soal
@@ -469,14 +477,12 @@ export function QuestionBankPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Answer Key Summary Modal */}
+      {/* Answer Key Modal */}
       <Dialog open={answerKeyOpen} onOpenChange={setAnswerKeyOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Kunci Jawaban & Pedoman Skor ({filtered.length} Soal)</DialogTitle>
-            <DialogDescription>
-              Total Skor Maksimal: {filtered.reduce((acc, q) => acc + q.score, 0)} poin
-            </DialogDescription>
+            <DialogDescription>Total Skor Maksimal: {totalPoints} poin</DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto divide-y divide-border text-sm">
             {filtered.map((q, idx) => (
@@ -505,6 +511,6 @@ export function QuestionBankPage() {
           if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

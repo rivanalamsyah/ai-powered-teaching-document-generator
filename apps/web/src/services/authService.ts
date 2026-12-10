@@ -1,5 +1,7 @@
 import {
   applyActionCode,
+  browserLocalPersistence,
+  browserSessionPersistence,
   confirmPasswordReset,
   createUserWithEmailAndPassword,
   deleteUser,
@@ -8,6 +10,7 @@ import {
   reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -48,6 +51,8 @@ export function formatFirebaseAuthError(err: unknown): string {
       return 'Terlalu banyak percobaan gagal. Silakan tunggu beberapa menit lalu coba lagi.';
     case 'auth/popup-closed-by-user':
       return 'Jendela login Google ditutup sebelum proses selesai.';
+    case 'auth/unauthorized-domain':
+      return 'Domain ini belum terdaftar di Firebase Authorized Domains. Hubungi administrator.';
     case 'auth/expired-action-code':
       return 'Tautan sudah kedaluwarsa. Silakan minta tautan baru.';
     case 'auth/invalid-action-code':
@@ -159,7 +164,8 @@ async function ensureUserDocuments(
 }
 
 export const authService = {
-  async loginWithEmail(email: string, password: string) {
+  async loginWithEmail(email: string, password: string, rememberMe = true) {
+    await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
     const cred = await signInWithEmailAndPassword(auth, email, password);
     return ensureUserDocuments(cred.user);
   },

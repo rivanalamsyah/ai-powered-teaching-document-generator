@@ -1,20 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, FileText, Sparkles } from 'lucide-react';
+import { Command } from 'cmdk';
+import {
+  Bot,
+  CalendarRange,
+  Database,
+  FileSearch,
+  FileText,
+  FolderKanban,
+  LayoutDashboard,
+  LayoutTemplate,
+  Moon,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import { MODULE_REGISTRY } from '@edudoc/shared';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { ModuleIcon } from '@/components/common/ModuleIcon';
 import { useUIStore } from '@/stores/uiStore';
 import { useAuthStore } from '@/stores/authStore';
 import { documentService } from '@/services/documentService';
 
 export function GlobalSearchDialog() {
-  const { commandOpen, setCommandOpen } = useUIStore();
-  const uid = useAuthStore((s) => s.firebaseUser?.uid);
+  const { commandOpen, setCommandOpen, theme, setTheme } = useUIStore();
+  const { firebaseUser, userRecord } = useAuthStore();
+  const uid = firebaseUser?.uid;
   const navigate = useNavigate();
-  const [queryText, setQueryText] = useState('');
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -29,110 +44,140 @@ export function GlobalSearchDialog() {
 
   const { data: recentDocs } = useQuery({
     queryKey: ['documents', 'search-cache', uid],
-    queryFn: () => documentService.listDocuments({ ownerId: uid!, pageSize: 25 }),
+    queryFn: () => documentService.listDocuments({ ownerId: uid!, pageSize: 20 }),
     enabled: Boolean(uid) && commandOpen,
     staleTime: 60_000,
   });
 
-  const q = queryText.trim().toLowerCase();
-
-  const matchedModules = useMemo(() => {
-    if (!q) return MODULE_REGISTRY.slice(0, 8);
-    return MODULE_REGISTRY.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.shortName.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q),
-    );
-  }, [q]);
-
-  const matchedDocs = useMemo(() => {
-    const items = recentDocs?.items ?? [];
-    if (!q) return items.slice(0, 5);
-    return items.filter(
-      (d) =>
-        d.title.toLowerCase().includes(q) ||
-        d.subject.toLowerCase().includes(q) ||
-        d.topic.toLowerCase().includes(q),
-    );
-  }, [q, recentDocs]);
-
   const go = (path: string) => {
     setCommandOpen(false);
-    setQueryText('');
     navigate(path);
   };
 
   return (
     <Dialog open={commandOpen} onOpenChange={setCommandOpen}>
-      <DialogContent className="max-w-xl p-0 overflow-hidden">
-        <DialogTitle className="sr-only">Pencarian Global EduDoc AI</DialogTitle>
-        <div className="flex items-center border-b border-border px-4 py-3">
-          <Search className="h-4 w-4 text-muted-foreground mr-3 shrink-0" />
-          <Input
-            value={queryText}
-            onChange={(e) => setQueryText(e.target.value)}
-            placeholder="Cari 20 modul AI, dokumen pembelajaran, atau mata pelajaran..."
-            className="border-0 focus-visible:ring-0 h-8 px-0 bg-transparent"
-            autoFocus
-          />
-        </div>
-        <div className="max-h-[60vh] overflow-y-auto p-3 space-y-4">
-          <div>
-            <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Modul & Generator AI
-            </p>
-            {matchedModules.length === 0 ? (
-              <p className="px-2 py-2 text-sm text-muted-foreground">Tidak ada modul yang cocok.</p>
-            ) : (
-              <div className="space-y-1">
-                {matchedModules.map((mod) => (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    onClick={() => go(mod.route)}
-                    className="w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-accent transition-colors cursor-pointer"
-                  >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary text-primary shrink-0">
-                      <ModuleIcon name={mod.icon} className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground truncate">{mod.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">{mod.description}</p>
-                    </div>
-                    <Sparkles className="h-3.5 w-3.5 text-primary/60 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
+      <DialogContent className="max-w-xl p-0 overflow-hidden gap-0">
+        <DialogTitle className="sr-only">Command Palette EduDoc AI</DialogTitle>
+        <Command label="Command Palette EduDoc AI" className="flex flex-col bg-card">
+          <div className="flex items-center border-b border-border px-4 py-3">
+            <Search className="h-4 w-4 text-muted-foreground mr-3 shrink-0" />
+            <Command.Input
+              placeholder="Ketik perintah, cari 20 modul AI, atau buka dokumen..."
+              className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              autoFocus
+            />
+            <kbd className="hidden sm:inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+              ESC
+            </kbd>
           </div>
 
-          {matchedDocs.length > 0 && (
-            <div>
-              <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Dokumen Saya
-              </p>
-              <div className="space-y-1">
-                {matchedDocs.map((docItem) => (
-                  <button
+          <Command.List className="max-h-[62vh] overflow-y-auto p-2.5 space-y-2">
+            <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
+              Tidak ditemukan hasil yang cocok.
+            </Command.Empty>
+
+            <Command.Group heading="Navigasi Cepat">
+              {[
+                { label: 'Dashboard Overview', to: '/dashboard', icon: LayoutDashboard },
+                { label: 'Asisten AI Mengajar', to: '/assistant', icon: Bot },
+                { label: 'Dokumen Saya', to: '/documents', icon: FolderKanban },
+                { label: 'Perpustakaan Template', to: '/templates', icon: LayoutTemplate },
+                { label: 'Bank Soal Interaktif', to: '/question-bank', icon: Database },
+                { label: 'Academic Planner & Kalender', to: '/academic-planner', icon: CalendarRange },
+                { label: 'Pembaca Referensi AI', to: '/references', icon: FileSearch },
+                { label: 'Profil & Pengaturan Akun', to: '/settings', icon: Settings },
+              ].map((nav) => {
+                const Icon = nav.icon;
+                return (
+                  <Command.Item
+                    key={nav.to}
+                    value={nav.label}
+                    onSelect={() => go(nav.to)}
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="flex-1 truncate">{nav.label}</span>
+                  </Command.Item>
+                );
+              })}
+
+              {userRecord?.role === 'admin' && (
+                <Command.Item
+                  value="Admin Control Panel RBAC"
+                  onSelect={() => go('/admin')}
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                  <span className="flex-1 truncate">Admin Control Panel</span>
+                </Command.Item>
+              )}
+
+              <Command.Item
+                value="Ganti Tema Dark Mode Light Mode"
+                onSelect={() => {
+                  setTheme(theme === 'dark' ? 'light' : 'dark');
+                  setCommandOpen(false);
+                }}
+                className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4 text-amber-500 shrink-0" />
+                ) : (
+                  <Moon className="h-4 w-4 text-indigo-500 shrink-0" />
+                )}
+                <span className="flex-1 truncate">
+                  Beralih ke {theme === 'dark' ? 'Mode Terang (Light)' : 'Mode Gelap (Dark)'}
+                </span>
+              </Command.Item>
+            </Command.Group>
+
+            <Command.Group heading="Generator Dokumen AI">
+              {MODULE_REGISTRY.filter((m) => m.isGenerator).map((mod) => (
+                <Command.Item
+                  key={mod.id}
+                  value={`${mod.name} ${mod.shortName} ${mod.description}`}
+                  onSelect={() => go(mod.route)}
+                  className="flex items-center gap-3 rounded-lg px-2.5 py-2 cursor-pointer transition-colors"
+                >
+                  <div className="flex h-7 w-7 items-center justify-center rounded-md bg-secondary text-primary shrink-0">
+                    <ModuleIcon name={mod.icon} className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground truncate">{mod.name}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{mod.description}</p>
+                  </div>
+                  <Sparkles className="h-3.5 w-3.5 text-primary/60 shrink-0" />
+                </Command.Item>
+              ))}
+            </Command.Group>
+
+            {(recentDocs?.items?.length ?? 0) > 0 && (
+              <Command.Group heading="Dokumen Saya">
+                {(recentDocs?.items ?? []).map((docItem) => (
+                  <Command.Item
                     key={docItem.id}
-                    type="button"
-                    onClick={() => go(`/documents/${docItem.id}`)}
-                    className="w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-accent transition-colors cursor-pointer"
+                    value={`${docItem.title} ${docItem.subject} ${docItem.topic}`}
+                    onSelect={() => go(`/documents/${docItem.id}`)}
+                    className="flex items-center gap-3 rounded-lg px-2.5 py-2 cursor-pointer transition-colors"
                   >
                     <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground truncate">{docItem.title}</p>
-                      <p className="text-xs text-muted-foreground truncate">
+                      <p className="text-xs font-medium text-foreground truncate">{docItem.title}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
                         {docItem.subject} • {docItem.gradeLevel}
                       </p>
                     </div>
-                  </button>
+                  </Command.Item>
                 ))}
-              </div>
-            </div>
-          )}
-        </div>
+              </Command.Group>
+            )}
+          </Command.List>
+
+          <div className="flex items-center justify-between border-t border-border bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
+            <span>Gunakan panah ↑↓ & Enter untuk memilih</span>
+            <span className="font-mono">EduDoc AI Command</span>
+          </div>
+        </Command>
       </DialogContent>
     </Dialog>
   );

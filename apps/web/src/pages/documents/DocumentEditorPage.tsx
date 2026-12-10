@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   History,
+  ListTree,
   Loader2,
   PenTool,
   Printer,
@@ -35,8 +36,9 @@ import { downloadBase64File } from '@/services/backendClient';
 import { sanitizeDocumentHtml } from '@/lib/sanitize';
 import { SmartDocumentEditor } from '@/components/editor/SmartDocumentEditor';
 import { RubricInteractiveEditor } from '@/components/editor/RubricInteractiveEditor';
+import { FileTypeIcon } from '@/components/common/CommonUI';
 import { Button } from '@/components/ui/button';
-import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import { FormField, Input, Label, Select, Textarea } from '@/components/ui/input';
 import { Badge, Skeleton } from '@/components/ui/badge';
 import {
   Dialog,
@@ -48,12 +50,25 @@ import {
 } from '@/components/ui/dialog';
 
 const ALL_EXPORTS: Array<{ format: ExportFormat; label: string; desc: string }> = [
-  { format: 'docx', label: 'Microsoft Word (.docx)', desc: 'Lengkap dengan cover, tabel, header, footer & nomor halaman' },
+  { format: 'docx', label: 'Microsoft Word (.docx)', desc: 'Cover, tabel terstruktur, header, footer & nomor halaman' },
   { format: 'pdf', label: 'PDF Siap Cetak (.pdf)', desc: 'Format A4 profesional siap cetak dan dibagikan' },
   { format: 'xlsx', label: 'Microsoft Excel (.xlsx)', desc: 'Multi-sheet terstruktur untuk tabel, kisi-kisi, rubrik & prota/promes' },
   { format: 'pptx', label: 'PowerPoint (.pptx)', desc: 'Slide presentasi 16:9 otomatis siap mengajar di kelas' },
   { format: 'html', label: 'Dokumen Web (.html)', desc: 'File HTML mandiri yang ringan untuk LMS / browser' },
 ];
+
+function extractOutlineAndMetrics(html: string) {
+  const headings: Array<{ level: number; text: string }> = [];
+  const headingRegex = /<h([1-3])[^>]*>(.*?)<\/h\1>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = headingRegex.exec(html)) !== null) {
+    const clean = match[2]!.replace(/<[^>]+>/g, '').trim();
+    if (clean) headings.push({ level: Number(match[1]), text: clean });
+  }
+  const plainText = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = plainText ? plainText.split(' ').length : 0;
+  return { headings, words, chars: plainText.length };
+}
 
 export function DocumentEditorPage() {
   const { documentId } = useParams<{ documentId: string }>();
@@ -69,6 +84,7 @@ export function DocumentEditorPage() {
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
   const [status, setStatus] = useState<DocumentStatus>('draft');
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'rubric'>('edit');
+  const [showOutline, setShowOutline] = useState(true);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMode, setExportMode] = useState<ExportMode>('default');
@@ -107,6 +123,8 @@ export function DocumentEditorPage() {
     enabled: Boolean(documentId) && Boolean(uid) && historyOpen,
   });
 
+  const { headings, words } = useMemo(() => extractOutlineAndMetrics(htmlContent), [htmlContent]);
+
   useEffect(() => {
     if (docData) {
       setTitle(docData.title);
@@ -117,7 +135,6 @@ export function DocumentEditorPage() {
     }
   }, [docData]);
 
-  // Auto-Save debounced effect
   useEffect(() => {
     if (!docData || !uid) return;
     if (title === docData.title && htmlContent === docData.htmlContent) return;
@@ -134,7 +151,7 @@ export function DocumentEditorPage() {
         });
         setLastAutoSavedAt(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
       } catch {
-        // Silent auto-save failure; manual Save button remains available
+        // Silent auto-save fallback
       }
     }, intervalMs);
     return () => window.clearTimeout(timer);
@@ -192,12 +209,8 @@ export function DocumentEditorPage() {
         action: aiAction,
         language: docData?.language || 'id',
       }),
-    onSuccess: (res) => {
-      setAiResult(res.refinedText);
-    },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Gagal menyempurnakan teks dengan AI.');
-    },
+    onSuccess: (res) => setAiResult(res.refinedText),
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Gagal menyempurnakan teks dengan AI.'),
   });
 
   const regenSectionMutation = useMutation({
@@ -215,9 +228,7 @@ export function DocumentEditorPage() {
       queryClient.invalidateQueries({ queryKey: ['document', documentId] });
       queryClient.invalidateQueries({ queryKey: ['documentVersions', documentId] });
     },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Gagal melakukan regenerasi bagian.');
-    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Gagal melakukan regenerasi bagian.'),
   });
 
   const duplicateMutation = useMutation({
@@ -235,16 +246,14 @@ export function DocumentEditorPage() {
       toast.success(`Review Mutu AI selesai: Skor ${review.overallScore}/100 (${review.grade})`);
       queryClient.invalidateQueries({ queryKey: ['document', documentId] });
     },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Gagal menjalankan AI Quality Review.');
-    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Gagal menjalankan AI Quality Review.'),
   });
 
   if (isLoading) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-12 w-2/3" />
-        <Skeleton className="h-[520px] w-full" />
+        <Skeleton className="h-[560px] w-full rounded-2xl" />
       </div>
     );
   }
@@ -264,32 +273,37 @@ export function DocumentEditorPage() {
 
   return (
     <div className="space-y-5">
-      {/* Top Action Bar */}
-      <div className="flex flex-col gap-3 border-b border-border pb-4 no-print">
-        <div className="flex items-center justify-between gap-2">
-          <Link to="/documents" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+      {/* Workspace Header Bar */}
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs space-y-3 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <Link to="/documents" className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" />
             Dokumen Saya
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{modDef?.shortName || docData.moduleType}</Badge>
-            <Badge variant="outline">v{docData.currentVersion}</Badge>
+            <Badge variant="outline" className="font-mono">v{docData.currentVersion}</Badge>
+            <span className="text-muted-foreground font-mono">{words.toLocaleString('id-ID')} kata</span>
+            {lastAutoSavedAt && (
+              <Badge variant="success">Auto-save {lastAutoSavedAt}</Badge>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-3">
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="text-lg font-semibold flex-1 h-11"
+            className="font-display text-base sm:text-lg font-bold flex-1 h-10 bg-surface/60"
             aria-label="Judul Dokumen"
           />
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Select
               value={status}
               onChange={(e) => setStatus(e.target.value as DocumentStatus)}
-              className="w-32 h-10"
+              className="w-28 h-8.5 text-xs"
+              aria-label="Status Dokumen"
             >
               <option value="draft">Draft</option>
               <option value="published">Published</option>
@@ -297,142 +311,179 @@ export function DocumentEditorPage() {
             </Select>
 
             <Button
+              size="sm"
+              variant={showOutline ? 'secondary' : 'outline'}
+              onClick={() => setShowOutline((v) => !v)}
+              className="hidden xl:inline-flex"
+            >
+              <ListTree className="h-3.5 w-3.5" />
+              Outline
+            </Button>
+
+            <Button
+              size="sm"
               variant={viewMode === 'preview' ? 'secondary' : 'outline'}
               onClick={() => setViewMode(viewMode === 'preview' ? 'edit' : 'preview')}
             >
               {viewMode === 'preview' ? (
                 <>
-                  <PenTool className="h-4 w-4" /> Edit
+                  <PenTool className="h-3.5 w-3.5" /> Edit
                 </>
               ) : (
                 <>
-                  <Eye className="h-4 w-4" /> Pratinjau
+                  <Eye className="h-3.5 w-3.5" /> Pratinjau A4
                 </>
               )}
             </Button>
 
             {docData.moduleType === 'rubric' && (
               <Button
+                size="sm"
                 variant={viewMode === 'rubric' ? 'default' : 'outline'}
                 onClick={() => setViewMode(viewMode === 'rubric' ? 'edit' : 'rubric')}
               >
-                <Table2 className="h-4 w-4" />
-                Tabel Rubrik Interaktif
+                <Table2 className="h-3.5 w-3.5" />
+                Rubrik Interaktif
               </Button>
             )}
 
-            <Button variant="outline" onClick={() => setHistoryOpen(true)}>
-              <History className="h-4 w-4" />
+            <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
+              <History className="h-3.5 w-3.5" />
               Versi
             </Button>
 
             {(docData.normalizedModel?.sections?.length ?? 0) > 0 && (
               <Button
+                size="sm"
                 variant="outline"
                 onClick={() => {
                   setRegenSectionId(docData.normalizedModel.sections[0]?.id || '');
                   setRegenOpen(true);
                 }}
               >
-                <RefreshCw className="h-4 w-4" />
-                Regenerate Bagian
+                <RefreshCw className="h-3.5 w-3.5" />
+                Regenerate
               </Button>
             )}
 
             <Button
+              size="sm"
               variant="outline"
               onClick={() => duplicateMutation.mutate()}
               disabled={duplicateMutation.isPending}
               title="Duplikasi Dokumen"
             >
-              <Copy className="h-4 w-4" />
-              Duplikasi
+              <Copy className="h-3.5 w-3.5" />
             </Button>
 
-            <Button variant="outline" onClick={() => setQualityOpen(true)}>
-              <ShieldCheck className="h-4 w-4 text-primary" />
-              Review Mutu AI{docData.qualityReview ? ` (${docData.qualityReview.overallScore})` : ''}
+            <Button size="sm" variant="outline" onClick={() => setQualityOpen(true)}>
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              Mutu{docData.qualityReview ? ` (${docData.qualityReview.overallScore})` : ''}
             </Button>
 
-            <Button variant="outline" onClick={() => setExportOpen(true)}>
-              <Download className="h-4 w-4" />
+            <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+              <Download className="h-3.5 w-3.5" />
               Ekspor
             </Button>
 
-            <Button onClick={() => saveMutation.mutate(true)} disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            <Button size="sm" variant="ai" onClick={() => saveMutation.mutate(true)} loading={saveMutation.isPending}>
+              {!saveMutation.isPending && <Save className="h-3.5 w-3.5" />}
               Simpan
             </Button>
           </div>
         </div>
-      </div>
 
-      {/* Header & Footer Quick Bar */}
-      <div className="grid gap-2 sm:grid-cols-2 no-print">
-        <Input
-          value={headerText}
-          onChange={(e) => setHeaderText(e.target.value)}
-          placeholder="Teks Header Dokumen..."
-          className="h-8 text-xs"
-          aria-label="Header Dokumen"
-        />
-        <div className="flex items-center gap-2">
+        {/* Header & Footer Metadata Inputs */}
+        <div className="grid gap-2 sm:grid-cols-2 pt-2 border-t border-border/70">
+          <Input
+            value={headerText}
+            onChange={(e) => setHeaderText(e.target.value)}
+            placeholder="Teks Header Dokumen..."
+            className="h-8 text-xs bg-surface/50"
+            aria-label="Header Dokumen"
+          />
           <Input
             value={footerText}
             onChange={(e) => setFooterText(e.target.value)}
             placeholder="Teks Footer Dokumen..."
-            className="h-8 text-xs flex-1"
+            className="h-8 text-xs bg-surface/50"
             aria-label="Footer Dokumen"
           />
-          {lastAutoSavedAt && (
-            <span className="text-[11px] text-muted-foreground whitespace-nowrap">
-              Auto-save {lastAutoSavedAt}
-            </span>
+        </div>
+      </div>
+
+      {/* Main Workspace Area: Optional Outline Rail + Editor Canvas */}
+      <div className="flex flex-col xl:flex-row gap-6 items-start">
+        {showOutline && viewMode !== 'rubric' && (
+          <aside className="hidden xl:block w-60 shrink-0 rounded-2xl border border-border bg-card p-4 shadow-2xs sticky top-20 max-h-[75vh] overflow-y-auto no-print">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+              Struktur Dokumen ({headings.length})
+            </p>
+            {headings.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Tambahkan Heading (H1–H3) untuk melihat navigasi dokumen.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {headings.map((h, i) => (
+                  <li
+                    key={`${h.text}-${i}`}
+                    className={`truncate text-muted-foreground hover:text-foreground ${
+                      h.level === 1 ? 'font-semibold text-foreground' : h.level === 2 ? 'pl-2' : 'pl-4 text-[11px]'
+                    }`}
+                    title={h.text}
+                  >
+                    {h.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        )}
+
+        <div className="flex-1 min-w-0 w-full">
+          {viewMode === 'rubric' && docData.moduleType === 'rubric' ? (
+            <RubricInteractiveEditor
+              initialRubric={docData.structuredContent as unknown as RubricOutput}
+              onApplyRubric={(updatedRubric) => {
+                const updatedModel = normalizeModuleOutput(
+                  'rubric',
+                  updatedRubric as unknown as Record<string, unknown>,
+                  docData.normalizedModel.identity,
+                );
+                const nextHtml = renderNormalizedModelToHtml(updatedModel);
+                setHtmlContent(nextHtml);
+                setViewMode('edit');
+                toast.success('Tabel rubrik diterapkan ke dokumen! Klik Simpan untuk menyimpan ke Firestore.');
+              }}
+            />
+          ) : viewMode === 'edit' ? (
+            <div className="max-w-[860px] mx-auto">
+              <SmartDocumentEditor
+                content={htmlContent}
+                headerText={headerText}
+                footerText={footerText}
+                onChange={setHtmlContent}
+                onRequestAIRefine={(txt) => {
+                  setSelectedText(txt);
+                  setAiResult('');
+                  setAiDialogOpen(true);
+                }}
+              />
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-border bg-white dark:bg-card p-8 sm:p-12 shadow-sm max-w-[860px] mx-auto">
+              <div className="flex justify-end mb-4 no-print">
+                <Button variant="outline" size="sm" onClick={() => window.print()}>
+                  <Printer className="h-4 w-4" />
+                  Cetak / Print PDF Browser
+                </Button>
+              </div>
+              <article className="edudoc-prose" dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(htmlContent) }} />
+            </div>
           )}
         </div>
       </div>
 
-      {/* Main Editor, Interactive Rubric Builder, or Print-Ready HTML Preview */}
-      {viewMode === 'rubric' && docData.moduleType === 'rubric' ? (
-        <RubricInteractiveEditor
-          initialRubric={docData.structuredContent as unknown as RubricOutput}
-          onApplyRubric={(updatedRubric) => {
-            const updatedModel = normalizeModuleOutput(
-              'rubric',
-              updatedRubric as unknown as Record<string, unknown>,
-              docData.normalizedModel.identity,
-            );
-            const nextHtml = renderNormalizedModelToHtml(updatedModel);
-            setHtmlContent(nextHtml);
-            setViewMode('edit');
-            toast.success('Tabel rubrik diterapkan ke dokumen! Klik Simpan untuk menyimpan ke Firestore.');
-          }}
-        />
-      ) : viewMode === 'edit' ? (
-        <SmartDocumentEditor
-          content={htmlContent}
-          headerText={headerText}
-          footerText={footerText}
-          onChange={setHtmlContent}
-          onRequestAIRefine={(txt) => {
-            setSelectedText(txt);
-            setAiResult('');
-            setAiDialogOpen(true);
-          }}
-        />
-      ) : (
-        <div className="rounded-xl border border-border bg-white dark:bg-card p-8 sm:p-12 shadow-xs max-w-4xl mx-auto">
-          <div className="flex justify-end mb-4 no-print">
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Printer className="h-4 w-4" />
-              Cetak / Print PDF Browser
-            </Button>
-          </div>
-          <article className="edudoc-prose" dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(htmlContent) }} />
-        </div>
-      )}
-
-      {/* Export Dialog with Live Preview Before Download */}
+      {/* Export Dialog */}
       <Dialog open={exportOpen} onOpenChange={setExportOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
@@ -441,43 +492,49 @@ export function DocumentEditorPage() {
               Periksa pratinjau dokumen di bawah lalu pilih format ekspor (dirender & divalidasi biner di backend).
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded-lg border border-border bg-white dark:bg-muted/20 p-4 max-h-48 overflow-y-auto mb-3 text-xs">
+          <div className="rounded-xl border border-border bg-white dark:bg-surface p-4 max-h-48 overflow-y-auto mb-3 text-xs">
             <article className="edudoc-prose scale-[0.95] origin-top-left" dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(htmlContent) }} />
           </div>
           {['assessment', 'question-bank', 'quiz', 'hots-questions'].includes(docData.moduleType) && (
-            <div className="space-y-1.5 mb-3">
+            <FormField className="mb-3">
               <Label>Mode Ekspor Asesmen / Soal</Label>
               <Select value={exportMode} onChange={(e) => setExportMode(e.target.value as ExportMode)}>
                 <option value="full_with_explanations">Dokumen Soal Beserta Kunci & Pembahasan</option>
                 <option value="questions_only">Dokumen Soal Tanpa Jawaban (Siap Cetak Siswa)</option>
                 <option value="answer_key_only">Dokumen Kunci Jawaban & Penskoran Saja</option>
               </Select>
-            </div>
+            </FormField>
           )}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {ALL_EXPORTS.map((item) => {
               const existing = docData.exports?.[item.format];
               const isBusy = exportingFormat === item.format;
               return (
                 <div
                   key={item.format}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border p-3 hover:bg-surface/60 transition-colors"
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">{item.label}</p>
-                    <p className="text-xs text-muted-foreground">{item.desc}</p>
-                    {existing && (
-                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        Terakhir diekspor: {(existing.sizeBytes / 1024).toFixed(1)} KB
-                      </p>
-                    )}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface border border-border shrink-0">
+                      <FileTypeIcon format={item.format} className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{item.label}</p>
+                      <p className="text-xs text-muted-foreground">{item.desc}</p>
+                      {existing && (
+                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          Terakhir diekspor: {(existing.sizeBytes / 1024).toFixed(1)} KB
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <Button
                     size="sm"
                     onClick={() => handleExport(item.format)}
                     disabled={exportingFormat !== null}
+                    loading={isBusy}
                   >
-                    {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                    {!isBusy && <Download className="h-3.5 w-3.5" />}
                     {isBusy ? 'Merender...' : 'Unduh'}
                   </Button>
                 </div>
@@ -499,7 +556,7 @@ export function DocumentEditorPage() {
               <p className="text-sm text-muted-foreground py-4 text-center">Belum ada riwayat versi tersimpan.</p>
             ) : (
               versions.map((v) => (
-                <div key={v.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <div key={v.id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">Versi {v.versionNumber}</p>
                     <p className="text-xs text-muted-foreground truncate">{v.changeNote}</p>
@@ -545,15 +602,8 @@ export function DocumentEditorPage() {
               <p className="text-sm text-muted-foreground">
                 Dokumen ini belum ditinjau oleh AI Quality Reviewer.
               </p>
-              <Button
-                onClick={() => qualityReviewMutation.mutate()}
-                disabled={qualityReviewMutation.isPending}
-              >
-                {qualityReviewMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Sparkles className="h-4 w-4" />
-                )}
+              <Button variant="ai" onClick={() => qualityReviewMutation.mutate()} loading={qualityReviewMutation.isPending}>
+                {!qualityReviewMutation.isPending && <Sparkles className="h-4 w-4" />}
                 Jalankan Audit Mutu AI Sekarang
               </Button>
             </div>
@@ -570,13 +620,13 @@ export function DocumentEditorPage() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-3xl font-bold text-primary">{docData.qualityReview.overallScore}</p>
+                  <p className="font-display text-3xl font-bold text-primary tabular-nums">{docData.qualityReview.overallScore}</p>
                   <p className="text-[10px] text-muted-foreground">dari 100</p>
                 </div>
               </div>
 
               {docData.qualityReview.unverifiedClaims.length > 0 && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1">
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-1">
                   <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Perlu Verifikasi Guru ({docData.qualityReview.unverifiedClaims.length})
@@ -606,7 +656,7 @@ export function DocumentEditorPage() {
                 <div className="space-y-2">
                   <p className="font-semibold text-foreground">Rekomendasi Perbaikan ({docData.qualityReview.issues.length})</p>
                   {docData.qualityReview.issues.map((issue, idx) => (
-                    <div key={idx} className="rounded-lg border border-border p-3 space-y-1.5">
+                    <div key={idx} className="rounded-xl border border-border p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">{issue.sectionHeading}</span>
                         <Badge variant={issue.severity === 'high' ? 'destructive' : 'warning'}>
@@ -616,9 +666,8 @@ export function DocumentEditorPage() {
                       <p className="text-muted-foreground">{issue.description}</p>
                       <p className="text-foreground"><strong>Saran:</strong> {issue.suggestedFix}</p>
                       <Button
-                        size="sm"
+                        size="xs"
                         variant="outline"
-                        className="h-7 text-[11px]"
                         onClick={() => {
                           setQualityOpen(false);
                           setRegenSectionId(issue.sectionId);
@@ -635,12 +684,7 @@ export function DocumentEditorPage() {
               )}
 
               <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => qualityReviewMutation.mutate()}
-                  disabled={qualityReviewMutation.isPending}
-                >
-                  {qualityReviewMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <Button variant="outline" onClick={() => qualityReviewMutation.mutate()} loading={qualityReviewMutation.isPending}>
                   Tinjau Ulang
                 </Button>
                 <Button onClick={() => setQualityOpen(false)}>Tutup</Button>
@@ -659,11 +703,11 @@ export function DocumentEditorPage() {
               Regenerate Bagian Dokumen dengan AI
             </DialogTitle>
             <DialogDescription>
-              Pilih bagian spesifik (misalnya Pertanyaan Pemantik, Kegiatan Inti, Asesmen, atau Lampiran) untuk disusun ulang oleh Gemini AI tanpa mengubah bagian lainnya.
+              Pilih bagian spesifik untuk disusun ulang oleh Gemini AI tanpa mengubah bagian lainnya.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
+            <FormField>
               <Label>Pilih Bagian Dokumen</Label>
               <Select value={regenSectionId} onChange={(e) => setRegenSectionId(e.target.value)}>
                 {(docData.normalizedModel?.sections ?? []).map((sec) => (
@@ -672,8 +716,8 @@ export function DocumentEditorPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Instruksi Penyesuaian (Opsional)</Label>
               <Textarea
                 rows={3}
@@ -681,19 +725,12 @@ export function DocumentEditorPage() {
                 onChange={(e) => setRegenInstruction(e.target.value)}
                 placeholder="Contoh: Tambahkan aktivitas diskusi berpasangan dan rubrik penilaian singkat..."
               />
-            </div>
+            </FormField>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRegenOpen(false)}>Batal</Button>
-            <Button
-              disabled={!regenSectionId || regenSectionMutation.isPending}
-              onClick={() => regenSectionMutation.mutate()}
-            >
-              {regenSectionMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
+            <Button variant="ai" disabled={!regenSectionId} loading={regenSectionMutation.isPending} onClick={() => regenSectionMutation.mutate()}>
+              {!regenSectionMutation.isPending && <Sparkles className="h-4 w-4" />}
               Regenerate Bagian Ini
             </Button>
           </DialogFooter>
@@ -709,16 +746,13 @@ export function DocumentEditorPage() {
               Sempurnakan Bagian Teks dengan AI
             </DialogTitle>
             <DialogDescription>
-              Tempel atau pilih paragraf dari dokumen untuk ditulis ulang, diperluas, atau disederhanakan.
+              Tempel atau blok paragraf dari dokumen untuk ditulis ulang, diperluas, atau disederhanakan.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
+            <FormField>
               <Label>Aksi AI</Label>
-              <Select
-                value={aiAction}
-                onChange={(e) => setAiAction(e.target.value as typeof aiAction)}
-              >
+              <Select value={aiAction} onChange={(e) => setAiAction(e.target.value as typeof aiAction)}>
                 <option value="improve_writing">Improve Writing (Tingkatkan Kualitas Tulisan)</option>
                 <option value="rewrite">Rewrite Paragraph (Tulis Ulang Paragraf)</option>
                 <option value="summarize">Summarize (Ringkas Konten)</option>
@@ -729,8 +763,8 @@ export function DocumentEditorPage() {
                 <option value="formalize">Formalize (Bahasa Formal Akademis)</option>
                 <option value="create_questions">Buat 3 Pertanyaan Latihan dari Teks Ini</option>
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FormField>
+            <FormField>
               <Label>Teks yang Dipilih</Label>
               <Textarea
                 rows={4}
@@ -738,18 +772,19 @@ export function DocumentEditorPage() {
                 onChange={(e) => setSelectedText(e.target.value)}
                 placeholder="Blok teks di editor sebelum menekan tombol AI, atau tempel di sini..."
               />
-            </div>
+            </FormField>
             {aiResult && (
-              <div className="space-y-1.5">
+              <FormField>
                 <Label>Hasil Penyempurnaan AI</Label>
                 <Textarea rows={5} value={aiResult} onChange={(e) => setAiResult(e.target.value)} />
-              </div>
+              </FormField>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAiDialogOpen(false)}>Tutup</Button>
             {aiResult ? (
               <Button
+                variant="ai"
                 onClick={() => {
                   setHtmlContent((prev) => `${prev}\n<p>${aiResult.replace(/\n/g, '<br />')}</p>`);
                   setAiDialogOpen(false);
@@ -760,7 +795,9 @@ export function DocumentEditorPage() {
               </Button>
             ) : (
               <Button
-                disabled={selectedText.trim().length < 5 || refineMutation.isPending}
+                variant="ai"
+                disabled={selectedText.trim().length < 5}
+                loading={refineMutation.isPending}
                 onClick={() => refineMutation.mutate()}
               >
                 {refineMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

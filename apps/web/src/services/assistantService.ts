@@ -13,6 +13,21 @@ import {
 import type { AssistantChatMessageItem, AssistantConversation } from '@edudoc/shared';
 import { db } from '@/config/firebase';
 
+/** Strip undefined optional context fields so Firestore addDoc/updateDoc never rejects them. */
+function sanitizeContext(
+  context: AssistantConversation['context'],
+): AssistantConversation['context'] {
+  const cleaned: AssistantConversation['context'] = {};
+  if (context.educationLevel) cleaned.educationLevel = context.educationLevel;
+  if (context.curriculum) cleaned.curriculum = context.curriculum;
+  if (context.subject) cleaned.subject = context.subject;
+  if (context.gradeLevel) cleaned.gradeLevel = context.gradeLevel;
+  if (context.referenceIds && context.referenceIds.length > 0) {
+    cleaned.referenceIds = context.referenceIds;
+  }
+  return cleaned;
+}
+
 export const assistantService = {
   async listConversations(ownerId: string): Promise<AssistantConversation[]> {
     const snap = await getDocs(
@@ -41,7 +56,7 @@ export const assistantService = {
       createdBy: params.ownerId,
       title: params.title,
       messages: params.messages,
-      context: params.context,
+      context: sanitizeContext(params.context),
       status: 'active',
       createdAt: now,
       updatedAt: now,
@@ -58,7 +73,7 @@ export const assistantService = {
   ): Promise<void> {
     await updateDoc(doc(db, 'assistantConversations', conversationId), {
       messages,
-      ...(context ? { context } : {}),
+      ...(context ? { context: sanitizeContext(context) } : {}),
       updatedAt: new Date().toISOString(),
     });
   },

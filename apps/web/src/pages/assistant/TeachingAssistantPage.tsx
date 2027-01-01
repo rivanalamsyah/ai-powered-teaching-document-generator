@@ -122,12 +122,12 @@ export function TeachingAssistantPage() {
     if (!overrideBaseMessages) setInput('');
     setSending(true);
 
-    const ctxObj = {
+    const ctxObj: AssistantConversation['context'] = {
       educationLevel,
       curriculum,
-      subject: subject || undefined,
-      gradeLevel: gradeLevel || undefined,
-      referenceIds: selectedRefIds.length > 0 ? selectedRefIds : undefined,
+      ...(subject.trim() ? { subject: subject.trim() } : {}),
+      ...(gradeLevel.trim() ? { gradeLevel: gradeLevel.trim() } : {}),
+      ...(selectedRefIds.length > 0 ? { referenceIds: selectedRefIds } : {}),
     };
 
     try {

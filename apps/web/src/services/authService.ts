@@ -91,7 +91,7 @@ async function ensureUserDocuments(
       createdBy: uid,
       email: firebaseUser.email ?? '',
       displayName: defaults?.displayName ?? firebaseUser.displayName ?? 'Pendidik EduDoc',
-      photoURL: firebaseUser.photoURL ?? undefined,
+      ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL } : {}),
       role: 'user',
       plan: 'free',
       status: 'active',

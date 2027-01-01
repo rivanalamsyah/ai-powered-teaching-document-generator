@@ -4,8 +4,8 @@ import type { AIModelConfig } from './provider.js';
 
 const DEFAULT_AI_CONFIG: AIModelConfig = {
   provider: 'gemini',
-  model: 'gemini-2.5-flash',
-  fallbackModel: 'gemini-2.0-flash',
+  model: 'gemini-3.8-flash',
+  fallbackModel: 'gemini-3-flash-preview',
   temperature: 0.5,
   maxOutputTokens: 8192,
   topP: 0.92,

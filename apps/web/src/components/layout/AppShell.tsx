@@ -4,21 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
   Bell,
-  BookMarked,
-  BookOpenCheck,
   Bot,
   CalendarRange,
   CheckCheck,
   ChevronDown,
-  ChevronRight,
-  ClipboardCheck,
-  ClipboardList,
   Database,
-  FileEdit,
   FileSearch,
-  FileText,
   FolderKanban,
-  GanttChart,
   HelpCircle,
   History,
   Keyboard,
@@ -33,9 +25,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Star,
   Sun,
-  Table2,
   type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -74,7 +64,6 @@ interface SidebarNavItem {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  children?: Array<{ to: string; label: string; icon: LucideIcon }>;
 }
 
 interface SidebarNavGroup {
@@ -92,29 +81,13 @@ const NAV_GROUPS: SidebarNavGroup[] = [
     title: 'AI Workspace',
     items: [
       { to: '/assistant', label: 'Asisten AI Mengajar', icon: Bot },
-      {
-        to: '/generators',
-        label: 'Generator AI (15)',
-        icon: Sparkles,
-        end: true,
-        children: [
-          { to: '/generators/modul-ajar', label: 'Modul Ajar', icon: BookOpenCheck },
-          { to: '/generators/rpp', label: 'RPP Generator', icon: FileText },
-          { to: '/generators/lkpd', label: 'LKPD Generator', icon: ClipboardList },
-          { to: '/generators/teaching-materials', label: 'Bahan Ajar & Handout', icon: BookMarked },
-          { to: '/generators/assessment', label: 'Asesmen & Soal', icon: ClipboardCheck },
-          { to: '/generators/rubric', label: 'Rubrik Penilaian', icon: Table2 },
-          { to: '/generators/prota-promes', label: 'Prota & Promes', icon: GanttChart },
-        ],
-      },
+      { to: '/generators', label: 'Generator AI (15)', icon: Sparkles },
     ],
   },
   {
     title: 'Document Workspace',
     items: [
-      { to: '/documents', label: 'Dokumen Saya', icon: FolderKanban, end: true },
-      { to: '/documents?favorites=1', label: 'Favorit', icon: Star },
-      { to: '/documents?status=draft', label: 'Draft', icon: FileEdit },
+      { to: '/documents', label: 'Dokumen Saya', icon: FolderKanban },
       { to: '/templates', label: 'Perpustakaan Template', icon: LayoutTemplate },
       { to: '/question-bank', label: 'Bank Soal Interaktif', icon: Database },
     ],
@@ -189,9 +162,6 @@ export function AppShell() {
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [generatorsExpanded, setGeneratorsExpanded] = useState(
-    location.pathname.startsWith('/generators'),
-  );
   const notifRef = useRef<HTMLDivElement | null>(null);
 
   const uid = firebaseUser?.uid;
@@ -241,11 +211,8 @@ export function AppShell() {
   const photoURL = userRecord?.photoURL || firebaseUser?.photoURL || '';
 
   const isNavItemActive = (to: string, end?: boolean) => {
-    if (to.includes('?')) {
-      return `${location.pathname}${location.search}` === to;
-    }
     if (end) {
-      return location.pathname === to && !location.search;
+      return location.pathname === to;
     }
     return location.pathname === to || location.pathname.startsWith(`${to}/`);
   };
@@ -302,52 +269,33 @@ export function AppShell() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = isNavItemActive(item.to, item.end);
-                const hasChildren = Boolean(item.children?.length);
 
                 const linkEl = (
-                  <div className="flex items-center gap-0.5">
-                    <NavLink
-                      to={item.to}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={cn(
-                        'group relative flex flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors min-h-[38px]',
-                        isMini && 'justify-center px-0',
-                        active
-                          ? 'bg-secondary text-primary font-semibold'
-                          : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                      )}
-                    >
-                      {active && !isMini && (
-                        <span
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <Icon
-                        className={cn(
-                          'h-4 w-4 shrink-0 transition-colors',
-                          active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
-                        )}
-                      />
-                      {!isMini && <span className="truncate">{item.label}</span>}
-                    </NavLink>
-
-                    {hasChildren && !isMini && (
-                      <button
-                        type="button"
-                        onClick={() => setGeneratorsExpanded((v) => !v)}
-                        aria-label="Buka atau tutup submenu generator"
-                        aria-expanded={generatorsExpanded}
-                        className="flex h-8 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                      >
-                        {generatorsExpanded ? (
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                  <NavLink
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors min-h-[38px]',
+                      isMini && 'justify-center px-0',
+                      active
+                        ? 'bg-secondary text-primary font-semibold'
+                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                     )}
-                  </div>
+                  >
+                    {active && !isMini && (
+                      <span
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon
+                      className={cn(
+                        'h-4 w-4 shrink-0 transition-colors',
+                        active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
+                      )}
+                    />
+                    {!isMini && <span className="truncate">{item.label}</span>}
+                  </NavLink>
                 );
 
                 return (
@@ -359,111 +307,12 @@ export function AppShell() {
                     ) : (
                       linkEl
                     )}
-
-                    {/* Nested Submenu */}
-                    {hasChildren && !isMini && generatorsExpanded && (
-                      <div className="mt-1 ml-4 pl-2.5 border-l border-border/80 space-y-0.5">
-                        {item.children!.map((sub) => {
-                          const SubIcon = sub.icon;
-                          const subActive = location.pathname === sub.to;
-                          return (
-                            <NavLink
-                              key={sub.to}
-                              to={sub.to}
-                              onClick={() => setMobileMenuOpen(false)}
-                              className={cn(
-                                'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
-                                subActive
-                                  ? 'bg-secondary/80 text-primary font-semibold'
-                                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                              )}
-                            >
-                              <SubIcon className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{sub.label}</span>
-                            </NavLink>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 );
               })}
             </div>
           ))}
         </nav>
-
-        {/* Sidebar Bottom Utilities */}
-        <div className="border-t border-border p-2.5 space-y-1 shrink-0">
-          {isMini ? (
-            <SimpleTooltip label="Pusat Bantuan & Pintasan" side="right">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                aria-label="Pusat Bantuan"
-                className="w-full flex items-center justify-center rounded-lg py-2 text-muted-foreground hover:bg-muted/70 hover:text-foreground cursor-pointer"
-              >
-                <HelpCircle className="h-4 w-4" />
-              </button>
-            </SimpleTooltip>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors cursor-pointer"
-            >
-              <HelpCircle className="h-4 w-4 shrink-0" />
-              <span className="truncate">Bantuan & Pintasan</span>
-            </button>
-          )}
-
-          {isMini ? (
-            <SimpleTooltip label="Profil & Pengaturan" side="right">
-              <NavLink
-                to="/settings"
-                className={cn(
-                  'flex items-center justify-center rounded-lg py-2 transition-colors',
-                  location.pathname === '/settings'
-                    ? 'bg-secondary text-primary'
-                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                )}
-              >
-                <Settings className="h-4 w-4" />
-              </NavLink>
-            </SimpleTooltip>
-          ) : (
-            <NavLink
-              to="/settings"
-              onClick={() => setMobileMenuOpen(false)}
-              className={cn(
-                'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors',
-                location.pathname === '/settings'
-                  ? 'bg-secondary text-primary font-semibold'
-                  : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-              )}
-            >
-              <Settings className="h-4 w-4 shrink-0" />
-              <span className="truncate">Profil & Pengaturan</span>
-            </NavLink>
-          )}
-
-          {!isMini && (
-            <div className="pt-2 mt-1 border-t border-border/70">
-              <Link
-                to="/settings"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-muted/60 transition-colors"
-              >
-                <Avatar src={photoURL} name={displayName} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-foreground truncate">{displayName}</p>
-                  <p className="text-[10px] text-muted-foreground truncate">
-                    {isAdmin ? 'Administrator' : `Paket ${userRecord?.plan || 'free'}`}
-                  </p>
-                </div>
-              </Link>
-            </div>
-          )}
-        </div>
       </div>
     );
   };

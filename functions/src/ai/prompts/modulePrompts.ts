@@ -252,6 +252,23 @@ const MODULE_PROMPT_SPECS: Record<GeneratorModuleId, PromptSpec> = {
   },
 };
 
+export function getDefaultModulePromptSpecs(): Record<
+  GeneratorModuleId,
+  { roleInstruction: string; pedagogicalGuidelines: string }
+> {
+  const entries = Object.entries(MODULE_PROMPT_SPECS).map(([key, spec]) => [
+    key,
+    {
+      roleInstruction: spec.role,
+      pedagogicalGuidelines: spec.pedagogicalGuidelines,
+    },
+  ]);
+  return Object.fromEntries(entries) as Record<
+    GeneratorModuleId,
+    { roleInstruction: string; pedagogicalGuidelines: string }
+  >;
+}
+
 export function buildModulePrompt(params: {
   moduleType: GeneratorModuleId;
   payload: Record<string, unknown>;

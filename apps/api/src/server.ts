@@ -1,7 +1,5 @@
+import './bootstrapEnv.js';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import ExcelJS from 'exceljs';
@@ -16,40 +14,6 @@ import {
   type TeachingDocument,
   type UserRecord,
 } from '@edudoc/shared';
-
-// Load local apps/api/.env if present (never committed to git)
-function loadDotEnv() {
-  const envPath = path.resolve(process.cwd(), '.env');
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim();
-    if (!process.env[key]) {
-      process.env[key] = val;
-    }
-  }
-}
-loadDotEnv();
-
-// Initialize Firebase Admin SDK (100% compatible with Firebase Spark Plan!)
-if (getApps().length === 0) {
-  const saJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (saJson) {
-    initializeApp({
-      credential: cert(JSON.parse(saJson)),
-      projectId: process.env.FIREBASE_PROJECT_ID || 'ajarinai',
-    });
-  } else {
-    initializeApp({
-      projectId: process.env.FIREBASE_PROJECT_ID || 'ajarinai',
-    });
-  }
-}
 
 const adminAuth = getAuth();
 const adminDb = getFirestore();

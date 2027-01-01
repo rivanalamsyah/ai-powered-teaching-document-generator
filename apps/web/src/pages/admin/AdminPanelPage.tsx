@@ -68,8 +68,8 @@ export function AdminPanelPage() {
   } | null>(null);
 
   const [aiConfigId, setAiConfigId] = useState('default');
-  const [aiModel, setAiModel] = useState('gemini-2.5-flash');
-  const [aiFallback, setAiFallback] = useState('gemini-2.0-flash');
+  const [aiModel, setAiModel] = useState('gemini-3.8-flash');
+  const [aiFallback, setAiFallback] = useState('gemini-3-flash-preview');
   const [aiTemp, setAiTemp] = useState(0.5);
   const [aiMaxTokens, setAiMaxTokens] = useState(8192);
   const [aiTopP, setAiTopP] = useState(0.92);
